@@ -244,8 +244,8 @@
         <div class="form-field"><label for="productPresentation">Presentación *</label><input class="field-control" id="productPresentation" name="presentation" maxlength="50" required placeholder="Ej. Rollo de 50 m, caja de 12"></div>
         <div class="form-field"><label for="productCategory">Categoría *</label><input class="field-control" id="productCategory" name="category" maxlength="40" required placeholder="Ej. Seguridad"></div>
         <div class="form-field"><label for="productUnit">Unidad de medida *</label><select class="field-control" id="productUnit" name="unit" required>
-          <option value="piezas">Piezas</option><option value="rollos">Rollos</option><option value="cajas">Cajas</option>
-          <option value="costales">Costales</option><option value="bolsas">Bolsas</option><option value="madejas">Madejas</option><option value="latas">Latas</option>
+          <option value="litros">Litros</option><option value="pzas">Pzas</option><option value="rollos">Rollos</option>
+          <option value="bolsas de 100 pzas">Bolsas de 100 pzas</option><option value="cajas">Cajas</option>
         </select></div>
         <div class="form-field"><label for="productQuantity">Existencias iniciales *</label><input class="field-control" id="productQuantity" name="quantity" type="number" min="0" max="1000000000" step="1" required value="0"><p class="field-hint">Las existencias y el mínimo usarán esta unidad.</p></div>
         <div class="form-field"><label for="productMinimum">Stock mínimo *</label><input class="field-control" id="productMinimum" name="minimum" type="number" min="0" max="1000000000" step="1" required value="5"><p class="field-hint">Se marcará como bajo al llegar a este nivel.</p></div>
@@ -296,7 +296,8 @@
       const HISTORY_KEY = "bodega-clara-movements-v1";
       const SECURITY_KEY = "bodega-clara-security-v1";
       const SECURITY_ITERATIONS = 180000;
-      const VALID_UNITS = new Set(["piezas", "rollos", "cajas", "costales", "bolsas", "madejas", "latas"]);
+      const VALID_UNITS = new Set(["litros", "pzas", "rollos", "bolsas de 100 pzas", "cajas"]);
+      const UNIT_ALIASES = { piezas: "pzas", pza: "pzas", rollo: "rollos", caja: "cajas", L: "litros" };
       const $ = (selector) => document.querySelector(selector);
       let products = [];
       let movements = [];
@@ -342,6 +343,10 @@
         return { label: "Disponible", className: "badge-ok" };
       }
 
+      function normalizeUnit(unit) {
+        return UNIT_ALIASES[unit] || unit || "unid.";
+      }
+
       function render() {
         const query = $("#searchInput").value.trim().toLocaleLowerCase("es");
         const filter = $("#stockFilter").value;
@@ -367,7 +372,7 @@
             '<td><div class="product-cell"><div class="product-avatar" aria-hidden="true">' + escapeHtml(initials) + '</div><div><div class="product-name">' + escapeHtml(product.name) + '</div><div class="product-category">' + escapeHtml(product.category) + '</div></div></div></td>' +
             '<td><span class="product-presentation">' + escapeHtml(product.presentation || product.sku || "Sin especificar") + '</span></td>' +
             '<td>' + escapeHtml(product.location) + '</td>' +
-            '<td><span class="stock-number">' + product.quantity.toLocaleString("es") + '</span><span class="stock-unit">' + escapeHtml(product.unit || "unid.") + '</span></td>' +
+            '<td><span class="stock-number">' + product.quantity.toLocaleString("es") + '</span><span class="stock-unit">' + escapeHtml(normalizeUnit(product.unit)) + '</span></td>' +
             '<td><span class="badge ' + status.className + '">' + status.label + '</span></td>' +
             '<td><div class="row-actions"><button class="button button-quiet" type="button" data-action="movement" data-id="' + escapeHtml(product.id) + '">Mover stock</button><button class="button button-quiet" type="button" data-action="edit" data-id="' + escapeHtml(product.id) + '" aria-label="Editar ' + escapeHtml(product.name) + '">Editar</button></div></td>' +
             '</tr>';
@@ -410,7 +415,7 @@
             '<td><div class="product-name">' + escapeHtml(productName) + '</div>' +
               (productPresentation ? '<div class="product-category">' + escapeHtml(productPresentation) + '</div>' : '') + '</td>' +
             '<td><span class="badge ' + (isOut ? "badge-out" : "badge-in") + '">' + (isOut ? "Salida" : "Entrada") + '</span></td>' +
-            '<td><span class="stock-number">' + Number(movement.quantity).toLocaleString("es") + '</span><span class="stock-unit">' + escapeHtml(movement.unit || "unid.") + '</span></td>' +
+            '<td><span class="stock-number">' + Number(movement.quantity).toLocaleString("es") + '</span><span class="stock-unit">' + escapeHtml(normalizeUnit(movement.unit)) + '</span></td>' +
             '<td>' + (movement.note ? escapeHtml(movement.note) : "—") + '</td>' +
             '</tr>';
         }).join("");
@@ -426,7 +431,7 @@
         const unitSelect = $("#productUnit");
         unitSelect.querySelectorAll("option[data-legacy-unit]").forEach(function (option) { option.remove(); });
         if (product) {
-          const currentUnit = typeof product.unit === "string" && product.unit ? product.unit : "unid.";
+          const currentUnit = normalizeUnit(product.unit);
           if (!VALID_UNITS.has(currentUnit)) {
             const legacyOption = new Option("Unidad actual (" + currentUnit + ")", currentUnit);
             legacyOption.dataset.legacyUnit = "true";
@@ -531,7 +536,7 @@
         const existing = products.find(function (product) { return product.id === editingId; });
 
         if (!name || !presentation || !category || !location) return showFormError(errorBox, "Completa todos los campos obligatorios.");
-        const existingUnit = existing && existing.unit ? existing.unit : "unid.";
+        const existingUnit = existing ? normalizeUnit(existing.unit) : "unid.";
         if (!VALID_UNITS.has(unit) && (!existing || unit !== existingUnit)) {
           return showFormError(errorBox, "Selecciona una unidad de medida válida.");
         }
@@ -576,7 +581,7 @@
           $("#movementForm").reset();
           $("#movementError").classList.remove("visible");
           $("#movementProductId").value = product.id;
-          $("#movementProductName").textContent = product.name + " · Disponible: " + product.quantity.toLocaleString("es") + " " + (product.unit || "unid.");
+          $("#movementProductName").textContent = product.name + " · Disponible: " + product.quantity.toLocaleString("es") + " " + normalizeUnit(product.unit);
           $("#movementDialog").showModal();
           $("#movementQuantity").focus();
         }
@@ -600,7 +605,7 @@
         if (!product) return showFormError(errorBox, "No se encontró el producto seleccionado.");
         if (!Number.isSafeInteger(quantity) || quantity <= 0) return showFormError(errorBox, "La cantidad debe ser un número entero mayor que cero.");
         if (type === "out" && quantity > product.quantity) {
-          return showFormError(errorBox, "No hay suficientes existencias. Disponible: " + product.quantity.toLocaleString("es") + " " + (product.unit || "unid.") + ".");
+          return showFormError(errorBox, "No hay suficientes existencias. Disponible: " + product.quantity.toLocaleString("es") + " " + normalizeUnit(product.unit) + ".");
         }
 
         const updated = Object.assign({}, product, { quantity: product.quantity + (type === "in" ? quantity : -quantity) });
@@ -609,7 +614,7 @@
           productId: product.id,
           productName: product.name,
           productPresentation: product.presentation || product.sku || "",
-          unit: product.unit || "unid.",
+          unit: normalizeUnit(product.unit),
           type: type,
           quantity: quantity,
           note: $("#movementNote").value.trim(),
@@ -626,7 +631,7 @@
         }
         $("#movementDialog").close();
         render();
-        showToast((type === "in" ? "Entrada" : "Salida") + " registrada: " + quantity.toLocaleString("es") + " " + (product.unit || "unid.") + ".");
+        showToast((type === "in" ? "Entrada" : "Salida") + " registrada: " + quantity.toLocaleString("es") + " " + normalizeUnit(product.unit) + ".");
       }
 
       $("#securityForm").addEventListener("submit", async function (event) {
