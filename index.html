@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f7f4">
-  <title>Inventario de bodega</title>
+  <title>Inventario de bodega telas emanuel</title>
   <style>
     :root {
       color-scheme: light;
@@ -114,6 +114,7 @@
     .form-error { display: none; margin: 13px 0 0; border-radius: 8px; background: var(--red-soft); padding: 9px 10px; color: var(--red); font-size: 11px; }
     .form-error.visible { display: block; }
     .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 19px; }
+    .security-note { margin: 13px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
     .toast { position: fixed; right: 24px; bottom: 24px; z-index: 5; max-width: min(390px, calc(100% - 32px)); transform: translateY(12px); border: 1px solid var(--line); border-radius: 10px; background: white; padding: 12px 15px; color: var(--ink); box-shadow: var(--shadow); font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
     .toast.visible { transform: translateY(0); opacity: 1; }
     @media (max-width: 760px) {
@@ -152,7 +153,7 @@
         <div class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4-9 4-9-4Z"/><path d="M3 7v10l9 4 9-4V7M12 11v10M7.5 5l9 4"/></svg>
         </div>
-        <div><div class="brand-name">Bodega Clara</div><div class="brand-caption">Control de inventario</div></div>
+        <div><div class="brand-name">Bodega telas emanuel</div><div class="brand-caption">Control de inventario</div></div>
       </div>
       <div class="today" id="today"></div>
     </header>
@@ -208,7 +209,7 @@
       </div>
       <div class="panel-foot"><span id="resultsLabel">0 productos</span><span>Los cambios se guardan en este dispositivo.</span></div>
     </section>
-    <p class="notice"><strong>Reglas de inventario:</strong> SKU único · cantidades enteras · no se permiten existencias negativas.</p>
+    <p class="notice"><strong>Reglas de inventario:</strong> SKU único · cantidades enteras · no se permiten existencias negativas · clave requerida para editar y registrar salidas.</p>
   </main>
 
   <dialog id="productDialog" aria-labelledby="productDialogTitle">
@@ -247,6 +248,21 @@
       <div class="dialog-actions"><button class="button button-secondary" type="button" data-close="movementDialog">Cancelar</button><button class="button button-primary" type="submit">Guardar movimiento</button></div>
     </form>
   </dialog>
+  <dialog id="securityDialog" aria-labelledby="securityTitle">
+    <div class="dialog-head">
+      <div><h2 class="dialog-title" id="securityTitle">Clave de seguridad</h2><p class="dialog-copy" id="securityCopy">Confirma tu clave para continuar.</p></div>
+      <button class="close-button" type="button" data-close="securityDialog" aria-label="Cerrar">×</button>
+    </div>
+    <form class="dialog-form" id="securityForm">
+      <div class="form-grid">
+        <div class="form-field full"><label for="securityKey">Clave de seguridad *</label><input class="field-control" id="securityKey" type="password" minlength="8" maxlength="128" required autocomplete="current-password" placeholder="Mínimo 8 caracteres"></div>
+        <div class="form-field full" id="securityConfirmField" hidden><label for="securityConfirm">Confirma la clave *</label><input class="field-control" id="securityConfirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Escribe la clave nuevamente"></div>
+      </div>
+      <p class="security-note">La clave se guarda como una derivación criptográfica en este navegador. Si la olvidas, tendrás que borrar los datos del sitio (incluido el inventario). Esta protección local no sustituye permisos de usuario en un servidor.</p>
+      <div class="form-error" id="securityError" role="alert"></div>
+      <div class="dialog-actions"><button class="button button-secondary" type="button" data-close="securityDialog">Cancelar</button><button class="button button-primary" type="submit" id="securitySubmit">Continuar</button></div>
+    </form>
+  </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
@@ -254,10 +270,14 @@
       "use strict";
       const STORAGE_KEY = "bodega-clara-inventory-v1";
       const HISTORY_KEY = "bodega-clara-movements-v1";
+      const SECURITY_KEY = "bodega-clara-security-v1";
+      const SECURITY_ITERATIONS = 180000;
       const $ = (selector) => document.querySelector(selector);
       let products = [];
       let movements = [];
       let toastTimer;
+      let pendingProtectedAction = null;
+      let configuringSecurityKey = false;
 
       function escapeHtml(value) {
         return String(value).replace(/[&<>"']/g, function (character) {
@@ -343,11 +363,7 @@
         $("#productError").classList.remove("visible");
         $("#editingId").value = product ? product.id : "";
         $("#productDialogTitle").textContent = product ? "Editar producto" : "Agregar producto";
-        $(".dialog-copy", $("#productDialog"))?.remove();
-        const copy = document.createElement("p");
-        copy.className = "dialog-copy";
-        copy.textContent = product ? "Actualiza la información del producto." : "Completa los datos para registrar un producto.";
-        $("#productDialogTitle").insertAdjacentElement("afterend", copy);
+        $("#productDialog .dialog-copy").textContent = product ? "Actualiza la información del producto." : "Completa los datos para registrar un producto.";
         $("#saveProductButton").textContent = product ? "Guardar cambios" : "Guardar producto";
         if (product) {
           $("#productName").value = product.name;
@@ -364,6 +380,64 @@
       function showFormError(element, message) {
         element.textContent = message;
         element.classList.add("visible");
+      }
+
+      function bytesToHex(bytes) {
+        return Array.from(new Uint8Array(bytes)).map(function (byte) {
+          return byte.toString(16).padStart(2, "0");
+        }).join("");
+      }
+
+      async function deriveSecurityHash(key, salt) {
+        if (!window.crypto || !window.crypto.subtle || !window.crypto.getRandomValues) {
+          throw new Error("Este navegador no permite proteger la clave. Abre la aplicación en un navegador actualizado.");
+        }
+        const keyMaterial = await window.crypto.subtle.importKey(
+          "raw",
+          new TextEncoder().encode(key),
+          "PBKDF2",
+          false,
+          ["deriveBits"]
+        );
+        return window.crypto.subtle.deriveBits(
+          { name: "PBKDF2", salt: salt, iterations: SECURITY_ITERATIONS, hash: "SHA-256" },
+          keyMaterial,
+          256
+        );
+      }
+
+      function readSecuritySettings() {
+        const stored = localStorage.getItem(SECURITY_KEY);
+        if (stored === null) return null;
+        const settings = JSON.parse(stored);
+        if (!settings || typeof settings.salt !== "string" || !/^[0-9a-f]{32}$/i.test(settings.salt) ||
+            typeof settings.hash !== "string" || !/^[0-9a-f]{64}$/i.test(settings.hash) ||
+            settings.iterations !== SECURITY_ITERATIONS) {
+          throw new Error("La configuración de la clave no es válida.");
+        }
+        return settings;
+      }
+
+      function requestProtectedAction(actionLabel, callback) {
+        pendingProtectedAction = callback;
+        $("#securityError").classList.remove("visible");
+        $("#securityForm").reset();
+        try {
+          configuringSecurityKey = readSecuritySettings() === null;
+        } catch (error) {
+          showFormError($("#securityError"), "No se pudo leer la configuración de seguridad. " + error.message);
+          configuringSecurityKey = false;
+        }
+        $("#securityTitle").textContent = configuringSecurityKey ? "Configura tu clave" : "Clave de seguridad";
+        $("#securityCopy").textContent = configuringSecurityKey
+          ? "Crea una clave para autorizar " + actionLabel + "."
+          : "Ingresa tu clave para autorizar " + actionLabel + ".";
+        $("#securityKey").autocomplete = configuringSecurityKey ? "new-password" : "current-password";
+        $("#securityConfirmField").hidden = !configuringSecurityKey;
+        $("#securityConfirm").required = configuringSecurityKey;
+        $("#securitySubmit").textContent = configuringSecurityKey ? "Crear clave y continuar" : "Autorizar";
+        $("#securityDialog").showModal();
+        $("#securityKey").focus();
       }
 
       function normalizeSku(value) { return value.trim().toLocaleUpperCase("es"); }
@@ -429,7 +503,9 @@
         if (!button) return;
         const product = products.find(function (item) { return item.id === button.dataset.id; });
         if (!product) return;
-        if (button.dataset.action === "edit") openProductDialog(product);
+        if (button.dataset.action === "edit") {
+          requestProtectedAction("editar este producto", function () { openProductDialog(product); });
+        }
         if (button.dataset.action === "movement") {
           $("#movementForm").reset();
           $("#movementError").classList.remove("visible");
@@ -442,6 +518,14 @@
 
       $("#movementForm").addEventListener("submit", function (event) {
         event.preventDefault();
+        if ($("#movementType").value === "out") {
+          requestProtectedAction("registrar una salida de inventario", saveMovement);
+          return;
+        }
+        saveMovement();
+      });
+
+      function saveMovement() {
         const errorBox = $("#movementError");
         errorBox.classList.remove("visible");
         const product = products.find(function (item) { return item.id === $("#movementProductId").value; });
@@ -474,6 +558,48 @@
         $("#movementDialog").close();
         render();
         showToast((type === "in" ? "Entrada" : "Salida") + " registrada: " + quantity.toLocaleString("es") + " unidades.");
+      }
+
+      $("#securityForm").addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const errorBox = $("#securityError");
+        errorBox.classList.remove("visible");
+        const key = $("#securityKey").value;
+        if (key.length < 8) return showFormError(errorBox, "La clave debe tener al menos 8 caracteres.");
+        if (configuringSecurityKey && key !== $("#securityConfirm").value) {
+          return showFormError(errorBox, "Las claves no coinciden.");
+        }
+
+        try {
+          if (configuringSecurityKey) {
+            const salt = window.crypto.getRandomValues(new Uint8Array(16));
+            const hash = await deriveSecurityHash(key, salt);
+            localStorage.setItem(SECURITY_KEY, JSON.stringify({
+              salt: bytesToHex(salt),
+              hash: bytesToHex(hash),
+              iterations: SECURITY_ITERATIONS
+            }));
+          } else {
+            const settings = readSecuritySettings();
+            if (!settings) return showFormError(errorBox, "No hay una clave configurada. Intenta de nuevo.");
+            const salt = new Uint8Array(settings.salt.match(/.{2}/g).map(function (byte) { return parseInt(byte, 16); }));
+            const hash = await deriveSecurityHash(key, salt);
+            const actual = bytesToHex(hash);
+            let difference = actual.length ^ settings.hash.length;
+            for (let index = 0; index < Math.max(actual.length, settings.hash.length); index += 1) {
+              difference |= (actual.charCodeAt(index) || 0) ^ (settings.hash.charCodeAt(index) || 0);
+            }
+            if (difference !== 0) return showFormError(errorBox, "Clave incorrecta. Inténtalo de nuevo.");
+          }
+        } catch (error) {
+          showFormError(errorBox, "No se pudo validar la clave. " + error.message);
+          return;
+        }
+
+        const callback = pendingProtectedAction;
+        pendingProtectedAction = null;
+        $("#securityDialog").close();
+        if (callback) callback();
       });
 
       $("#today").textContent = new Intl.DateTimeFormat("es", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
