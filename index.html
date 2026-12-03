@@ -176,7 +176,7 @@
         <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12v9"/></svg></div>
       </article>
       <article class="stat-card">
-        <div><div class="stat-label">Unidades en bodega</div><div class="stat-value" id="unitCount">0</div><div class="stat-note">Suma de existencias</div></div>
+        <div><div class="stat-label">Productos con stock</div><div class="stat-value" id="stockedProductCount">0</div><div class="stat-note">Referencias con existencias</div></div>
         <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14M5 12h14M5 16h8"/><path d="M3 4h18v16H3z"/></svg></div>
       </article>
       <article class="stat-card warning">
@@ -243,7 +243,14 @@
         <div class="form-field full"><label for="productName">Nombre del producto *</label><input class="field-control" id="productName" name="name" maxlength="80" required placeholder="Ej. Guantes de seguridad"></div>
         <div class="form-field"><label for="productSku">SKU / Código *</label><input class="field-control" id="productSku" name="sku" maxlength="30" required placeholder="Ej. EPP-001"></div>
         <div class="form-field"><label for="productCategory">Categoría *</label><input class="field-control" id="productCategory" name="category" maxlength="40" required placeholder="Ej. Seguridad"></div>
-        <div class="form-field"><label for="productQuantity">Existencias iniciales *</label><input class="field-control" id="productQuantity" name="quantity" type="number" min="0" max="1000000000" step="1" required value="0"></div>
+        <div class="form-field"><label for="productUnit">Unidad de medida *</label><select class="field-control" id="productUnit" name="unit" required>
+          <option value="pza">Piezas (pza)</option><option value="m">Metros (m)</option><option value="cm">Centímetros (cm)</option>
+          <option value="kg">Kilogramos (kg)</option><option value="g">Gramos (g)</option><option value="L">Litros (L)</option>
+          <option value="ml">Mililitros (ml)</option><option value="par">Pares (par)</option><option value="caja">Cajas (caja)</option>
+          <option value="paq">Paquetes (paq)</option><option value="rollo">Rollos (rollo)</option><option value="docena">Docenas (docena)</option>
+          <option value="unid.">Unidad genérica (unid.)</option>
+        </select></div>
+        <div class="form-field"><label for="productQuantity">Existencias iniciales *</label><input class="field-control" id="productQuantity" name="quantity" type="number" min="0" max="1000000000" step="1" required value="0"><p class="field-hint">Las existencias y el mínimo usarán esta unidad.</p></div>
         <div class="form-field"><label for="productMinimum">Stock mínimo *</label><input class="field-control" id="productMinimum" name="minimum" type="number" min="0" max="1000000000" step="1" required value="5"><p class="field-hint">Se marcará como bajo al llegar a este nivel.</p></div>
         <div class="form-field full"><label for="productLocation">Ubicación *</label><input class="field-control" id="productLocation" name="location" maxlength="40" required placeholder="Ej. Pasillo A · Estante 2"></div>
       </div>
@@ -292,6 +299,7 @@
       const HISTORY_KEY = "bodega-clara-movements-v1";
       const SECURITY_KEY = "bodega-clara-security-v1";
       const SECURITY_ITERATIONS = 180000;
+      const VALID_UNITS = new Set(["pza", "m", "cm", "kg", "g", "L", "ml", "par", "caja", "paq", "rollo", "docena", "unid."]);
       const $ = (selector) => document.querySelector(selector);
       let products = [];
       let movements = [];
@@ -352,7 +360,7 @@
         });
 
         $("#productCount").textContent = products.length.toLocaleString("es");
-        $("#unitCount").textContent = products.reduce(function (sum, product) { return sum + product.quantity; }, 0).toLocaleString("es");
+        $("#stockedProductCount").textContent = products.filter(function (product) { return product.quantity > 0; }).length.toLocaleString("es");
         $("#lowCount").textContent = products.filter(function (product) { return product.quantity <= product.minimum; }).length.toLocaleString("es");
         $("#resultsLabel").textContent = filtered.length.toLocaleString("es") + (filtered.length === 1 ? " producto" : " productos");
         $("#productRows").innerHTML = filtered.map(function (product) {
@@ -362,7 +370,7 @@
             '<td><div class="product-cell"><div class="product-avatar" aria-hidden="true">' + escapeHtml(initials) + '</div><div><div class="product-name">' + escapeHtml(product.name) + '</div><div class="product-category">' + escapeHtml(product.category) + '</div></div></div></td>' +
             '<td><span class="sku">' + escapeHtml(product.sku) + '</span></td>' +
             '<td>' + escapeHtml(product.location) + '</td>' +
-            '<td><span class="stock-number">' + product.quantity.toLocaleString("es") + '</span><span class="stock-unit">unid.</span></td>' +
+            '<td><span class="stock-number">' + product.quantity.toLocaleString("es") + '</span><span class="stock-unit">' + escapeHtml(product.unit || "unid.") + '</span></td>' +
             '<td><span class="badge ' + status.className + '">' + status.label + '</span></td>' +
             '<td><div class="row-actions"><button class="button button-quiet" type="button" data-action="movement" data-id="' + escapeHtml(product.id) + '">Mover stock</button><button class="button button-quiet" type="button" data-action="edit" data-id="' + escapeHtml(product.id) + '" aria-label="Editar ' + escapeHtml(product.name) + '">Editar</button></div></td>' +
             '</tr>';
@@ -404,7 +412,7 @@
             '<td><div class="product-name">' + escapeHtml(productName) + '</div>' +
               (productSku ? '<div class="product-category">' + escapeHtml(productSku) + '</div>' : '') + '</td>' +
             '<td><span class="badge ' + (isOut ? "badge-out" : "badge-in") + '">' + (isOut ? "Salida" : "Entrada") + '</span></td>' +
-            '<td><span class="stock-number">' + Number(movement.quantity).toLocaleString("es") + '</span><span class="stock-unit">unid.</span></td>' +
+            '<td><span class="stock-number">' + Number(movement.quantity).toLocaleString("es") + '</span><span class="stock-unit">' + escapeHtml(movement.unit || "unid.") + '</span></td>' +
             '<td>' + (movement.note ? escapeHtml(movement.note) : "—") + '</td>' +
             '</tr>';
         }).join("");
@@ -421,6 +429,7 @@
           $("#productName").value = product.name;
           $("#productSku").value = product.sku;
           $("#productCategory").value = product.category;
+          $("#productUnit").value = VALID_UNITS.has(product.unit) ? product.unit : "unid.";
           $("#productQuantity").value = product.quantity;
           $("#productMinimum").value = product.minimum;
           $("#productLocation").value = product.location;
@@ -511,6 +520,7 @@
         const name = $("#productName").value.trim();
         const sku = normalizeSku($("#productSku").value);
         const category = $("#productCategory").value.trim();
+        const unit = $("#productUnit").value;
         const location = $("#productLocation").value.trim();
         const quantity = Number($("#productQuantity").value);
         const minimum = Number($("#productMinimum").value);
@@ -519,6 +529,7 @@
         });
 
         if (!name || !sku || !category || !location) return showFormError(errorBox, "Completa todos los campos obligatorios.");
+        if (!VALID_UNITS.has(unit)) return showFormError(errorBox, "Selecciona una unidad de medida válida.");
         if (!Number.isSafeInteger(quantity) || quantity < 0 || !Number.isSafeInteger(minimum) || minimum < 0) {
           return showFormError(errorBox, "Las existencias y el mínimo deben ser números enteros iguales o mayores que cero.");
         }
@@ -530,6 +541,7 @@
           name: name,
           sku: sku,
           category: category,
+          unit: unit,
           location: location,
           quantity: quantity,
           minimum: minimum
@@ -562,7 +574,7 @@
           $("#movementForm").reset();
           $("#movementError").classList.remove("visible");
           $("#movementProductId").value = product.id;
-          $("#movementProductName").textContent = product.name + " · Disponible: " + product.quantity.toLocaleString("es") + " unidades";
+          $("#movementProductName").textContent = product.name + " · Disponible: " + product.quantity.toLocaleString("es") + " " + (product.unit || "unid.");
           $("#movementDialog").showModal();
           $("#movementQuantity").focus();
         }
@@ -586,7 +598,7 @@
         if (!product) return showFormError(errorBox, "No se encontró el producto seleccionado.");
         if (!Number.isSafeInteger(quantity) || quantity <= 0) return showFormError(errorBox, "La cantidad debe ser un número entero mayor que cero.");
         if (type === "out" && quantity > product.quantity) {
-          return showFormError(errorBox, "No hay suficientes existencias. Disponible: " + product.quantity.toLocaleString("es") + " unidades.");
+          return showFormError(errorBox, "No hay suficientes existencias. Disponible: " + product.quantity.toLocaleString("es") + " " + (product.unit || "unid.") + ".");
         }
 
         const updated = Object.assign({}, product, { quantity: product.quantity + (type === "in" ? quantity : -quantity) });
@@ -595,6 +607,7 @@
           productId: product.id,
           productName: product.name,
           productSku: product.sku,
+          unit: product.unit || "unid.",
           type: type,
           quantity: quantity,
           note: $("#movementNote").value.trim(),
@@ -611,7 +624,7 @@
         }
         $("#movementDialog").close();
         render();
-        showToast((type === "in" ? "Entrada" : "Salida") + " registrada: " + quantity.toLocaleString("es") + " unidades.");
+        showToast((type === "in" ? "Entrada" : "Salida") + " registrada: " + quantity.toLocaleString("es") + " " + (product.unit || "unid.") + ".");
       }
 
       $("#securityForm").addEventListener("submit", async function (event) {
