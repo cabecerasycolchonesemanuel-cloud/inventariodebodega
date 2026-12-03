@@ -81,7 +81,7 @@
     .product-avatar { display: grid; width: 35px; height: 35px; flex: 0 0 35px; place-items: center; border-radius: 10px; background: #edf4ef; color: var(--green); font-size: 12px; font-weight: 800; }
     .product-name { color: var(--ink); font-size: 12px; font-weight: 700; }
     .product-category { margin-top: 4px; color: #89938b; font-size: 10px; }
-    .sku { color: #748078; font-size: 11px; font-variant-numeric: tabular-nums; }
+    .product-presentation { color: #748078; font-size: 11px; }
     .stock-number { color: var(--ink); font-size: 13px; font-weight: 750; font-variant-numeric: tabular-nums; }
     .stock-unit { margin-left: 3px; color: var(--muted); font-size: 10px; }
     .badge { display: inline-flex; align-items: center; gap: 5px; border-radius: 30px; padding: 5px 8px; font-size: 10px; font-weight: 700; }
@@ -192,7 +192,7 @@
       <div class="filters">
         <div class="search-wrap">
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
-          <input class="field-control" id="searchInput" type="search" placeholder="Buscar por producto, SKU o ubicación" aria-label="Buscar productos">
+          <input class="field-control" id="searchInput" type="search" placeholder="Buscar por producto, presentación o ubicación" aria-label="Buscar productos">
         </div>
         <select class="field-control" id="stockFilter" aria-label="Filtrar por estado de stock">
           <option value="all">Todos los estados</option><option value="low">Stock bajo</option><option value="empty">Sin existencias</option><option value="ok">Stock suficiente</option>
@@ -200,7 +200,7 @@
       </div>
       <div class="table-scroll" id="tableWrap">
         <table>
-          <thead><tr><th>Producto</th><th>SKU</th><th>Ubicación</th><th>Existencias</th><th>Estado</th><th style="text-align:right">Acciones</th></tr></thead>
+          <thead><tr><th>Producto</th><th>Presentación</th><th>Ubicación</th><th>Existencias</th><th>Estado</th><th style="text-align:right">Acciones</th></tr></thead>
           <tbody id="productRows"></tbody>
         </table>
       </div>
@@ -229,7 +229,7 @@
       </div>
       <div class="panel-foot"><span id="movementCount">0 movimientos</span><span>Se muestran todos los movimientos guardados.</span></div>
     </section>
-    <p class="notice"><strong>Reglas de inventario:</strong> SKU único · cantidades enteras · no se permiten existencias negativas · clave requerida para editar y registrar salidas.</p>
+    <p class="notice"><strong>Reglas de inventario:</strong> presentación descriptiva · cantidades enteras · no se permiten existencias negativas · clave requerida para editar y registrar salidas.</p>
   </main>
 
   <dialog id="productDialog" aria-labelledby="productDialogTitle">
@@ -241,7 +241,7 @@
       <input type="hidden" id="editingId">
       <div class="form-grid">
         <div class="form-field full"><label for="productName">Nombre del producto *</label><input class="field-control" id="productName" name="name" maxlength="80" required placeholder="Ej. Guantes de seguridad"></div>
-        <div class="form-field"><label for="productSku">SKU / Código *</label><input class="field-control" id="productSku" name="sku" maxlength="30" required placeholder="Ej. EPP-001"></div>
+        <div class="form-field"><label for="productPresentation">Presentación *</label><input class="field-control" id="productPresentation" name="presentation" maxlength="50" required placeholder="Ej. Rollo de 50 m, caja de 12"></div>
         <div class="form-field"><label for="productCategory">Categoría *</label><input class="field-control" id="productCategory" name="category" maxlength="40" required placeholder="Ej. Seguridad"></div>
         <div class="form-field"><label for="productUnit">Unidad de medida *</label><select class="field-control" id="productUnit" name="unit" required>
           <option value="piezas">Piezas</option><option value="rollos">Rollos</option><option value="cajas">Cajas</option>
@@ -346,7 +346,7 @@
         const query = $("#searchInput").value.trim().toLocaleLowerCase("es");
         const filter = $("#stockFilter").value;
         const filtered = products.filter(function (product) {
-          const matchesQuery = [product.name, product.sku, product.location, product.category]
+          const matchesQuery = [product.name, product.presentation || product.sku || "", product.location, product.category]
             .some(function (value) { return value.toLocaleLowerCase("es").includes(query); });
           const status = productStatus(product);
           const matchesFilter = filter === "all" ||
@@ -365,7 +365,7 @@
           const initials = product.name.trim().split(/\s+/).slice(0, 2).map(function (word) { return word[0]; }).join("").toLocaleUpperCase("es");
           return '<tr>' +
             '<td><div class="product-cell"><div class="product-avatar" aria-hidden="true">' + escapeHtml(initials) + '</div><div><div class="product-name">' + escapeHtml(product.name) + '</div><div class="product-category">' + escapeHtml(product.category) + '</div></div></div></td>' +
-            '<td><span class="sku">' + escapeHtml(product.sku) + '</span></td>' +
+            '<td><span class="product-presentation">' + escapeHtml(product.presentation || product.sku || "Sin especificar") + '</span></td>' +
             '<td>' + escapeHtml(product.location) + '</td>' +
             '<td><span class="stock-number">' + product.quantity.toLocaleString("es") + '</span><span class="stock-unit">' + escapeHtml(product.unit || "unid.") + '</span></td>' +
             '<td><span class="badge ' + status.className + '">' + status.label + '</span></td>' +
@@ -403,11 +403,12 @@
             ? "Fecha no disponible"
             : new Intl.DateTimeFormat("es", { dateStyle: "medium", timeStyle: "short" }).format(date);
           const productName = movement.productName || (product && product.name) || "Producto no disponible";
-          const productSku = movement.productSku || (product && product.sku) || "";
+          const productPresentation = movement.productPresentation || movement.productSku ||
+            (product && (product.presentation || product.sku)) || "";
           return '<tr>' +
             '<td>' + escapeHtml(dateLabel) + '</td>' +
             '<td><div class="product-name">' + escapeHtml(productName) + '</div>' +
-              (productSku ? '<div class="product-category">' + escapeHtml(productSku) + '</div>' : '') + '</td>' +
+              (productPresentation ? '<div class="product-category">' + escapeHtml(productPresentation) + '</div>' : '') + '</td>' +
             '<td><span class="badge ' + (isOut ? "badge-out" : "badge-in") + '">' + (isOut ? "Salida" : "Entrada") + '</span></td>' +
             '<td><span class="stock-number">' + Number(movement.quantity).toLocaleString("es") + '</span><span class="stock-unit">' + escapeHtml(movement.unit || "unid.") + '</span></td>' +
             '<td>' + (movement.note ? escapeHtml(movement.note) : "—") + '</td>' +
@@ -432,7 +433,7 @@
             unitSelect.add(legacyOption);
           }
           $("#productName").value = product.name;
-          $("#productSku").value = product.sku;
+          $("#productPresentation").value = product.presentation || product.sku || "";
           $("#productCategory").value = product.category;
           unitSelect.value = currentUnit;
           $("#productQuantity").value = product.quantity;
@@ -506,8 +507,6 @@
         $("#securityKey").focus();
       }
 
-      function normalizeSku(value) { return value.trim().toLocaleUpperCase("es"); }
-
       $("#addProductButton").addEventListener("click", function () { openProductDialog(null); });
       $("#emptyAddButton").addEventListener("click", function () { openProductDialog(null); });
       $("#searchInput").addEventListener("input", render);
@@ -523,18 +522,15 @@
         errorBox.classList.remove("visible");
         const editingId = $("#editingId").value;
         const name = $("#productName").value.trim();
-        const sku = normalizeSku($("#productSku").value);
+        const presentation = $("#productPresentation").value.trim();
         const category = $("#productCategory").value.trim();
         const unit = $("#productUnit").value;
         const location = $("#productLocation").value.trim();
         const quantity = Number($("#productQuantity").value);
         const minimum = Number($("#productMinimum").value);
-        const duplicate = products.some(function (product) {
-          return normalizeSku(product.sku) === sku && product.id !== editingId;
-        });
         const existing = products.find(function (product) { return product.id === editingId; });
 
-        if (!name || !sku || !category || !location) return showFormError(errorBox, "Completa todos los campos obligatorios.");
+        if (!name || !presentation || !category || !location) return showFormError(errorBox, "Completa todos los campos obligatorios.");
         const existingUnit = existing && existing.unit ? existing.unit : "unid.";
         if (!VALID_UNITS.has(unit) && (!existing || unit !== existingUnit)) {
           return showFormError(errorBox, "Selecciona una unidad de medida válida.");
@@ -542,12 +538,10 @@
         if (!Number.isSafeInteger(quantity) || quantity < 0 || !Number.isSafeInteger(minimum) || minimum < 0) {
           return showFormError(errorBox, "Las existencias y el mínimo deben ser números enteros iguales o mayores que cero.");
         }
-        if (duplicate) return showFormError(errorBox, "Ya existe un producto con ese SKU. Cada código debe ser único.");
-
         const updated = {
           id: existing ? existing.id : (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)),
           name: name,
-          sku: sku,
+          presentation: presentation,
           category: category,
           unit: unit,
           location: location,
@@ -614,7 +608,7 @@
           id: window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
           productId: product.id,
           productName: product.name,
-          productSku: product.sku,
+          productPresentation: product.presentation || product.sku || "",
           unit: product.unit || "unid.",
           type: type,
           quantity: quantity,
@@ -683,7 +677,8 @@
         movements = readStoredArray(HISTORY_KEY);
         const validProducts = products.every(function (product) {
           return product && typeof product.id === "string" && typeof product.name === "string" &&
-            typeof product.sku === "string" && typeof product.category === "string" &&
+            (typeof product.presentation === "string" || typeof product.sku === "string") &&
+            typeof product.category === "string" &&
             typeof product.location === "string" && Number.isSafeInteger(product.quantity) &&
             product.quantity >= 0 && Number.isSafeInteger(product.minimum) && product.minimum >= 0;
         });
