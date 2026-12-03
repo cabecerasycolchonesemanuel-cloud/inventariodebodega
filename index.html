@@ -59,6 +59,7 @@
     .stat-card.warning .stat-icon { background: var(--amber-soft); color: var(--amber); }
     .stat-icon svg { width: 18px; height: 18px; }
     .panel { overflow: hidden; border: 1px solid var(--line); border-radius: 15px; background: var(--paper); box-shadow: var(--shadow); }
+    .history-panel { margin-top: 20px; }
     .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 21px 22px 17px; }
     .panel-title { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -.02em; }
     .panel-subtitle { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
@@ -88,6 +89,8 @@
     .badge-ok { background: var(--green-soft); color: var(--green); }
     .badge-low { background: var(--amber-soft); color: var(--amber); }
     .badge-empty { background: var(--red-soft); color: var(--red); }
+    .badge-in { background: var(--green-soft); color: var(--green); }
+    .badge-out { background: var(--red-soft); color: var(--red); }
     .row-actions { display: flex; justify-content: flex-end; gap: 6px; }
     .empty-state { display: none; padding: 54px 20px 58px; text-align: center; }
     .empty-state.visible { display: block; }
@@ -208,6 +211,23 @@
         <button class="button button-secondary" id="emptyAddButton" type="button">Agregar producto</button>
       </div>
       <div class="panel-foot"><span id="resultsLabel">0 productos</span><span>Los cambios se guardan en este dispositivo.</span></div>
+    </section>
+    <section class="panel history-panel" aria-labelledby="movementHistoryTitle">
+      <div class="panel-head">
+        <div><h2 class="panel-title" id="movementHistoryTitle">Historial de movimientos</h2><p class="panel-subtitle">Entradas y salidas registradas, de la más reciente a la más antigua.</p></div>
+      </div>
+      <div class="table-scroll" id="movementTableWrap">
+        <table>
+          <thead><tr><th>Fecha y hora</th><th>Producto</th><th>Tipo</th><th>Cantidad</th><th>Nota</th></tr></thead>
+          <tbody id="movementRows"></tbody>
+        </table>
+      </div>
+      <div class="empty-state" id="movementEmptyState">
+        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+        <p class="empty-title">Aún no hay movimientos</p>
+        <p class="empty-copy">Las entradas y salidas que registres aparecerán aquí.</p>
+      </div>
+      <div class="panel-foot"><span id="movementCount">0 movimientos</span><span>Se muestran todos los movimientos guardados.</span></div>
     </section>
     <p class="notice"><strong>Reglas de inventario:</strong> SKU único · cantidades enteras · no se permiten existencias negativas · clave requerida para editar y registrar salidas.</p>
   </main>
@@ -356,6 +376,38 @@
           ? "Agrega el primer producto para comenzar a controlar tus existencias."
           : "Prueba con otro término de búsqueda o cambia el filtro de stock.";
         $("#emptyAddButton").hidden = !noProducts;
+        renderMovementHistory();
+      }
+
+      function renderMovementHistory() {
+        const sortedMovements = movements.slice().sort(function (first, second) {
+          const firstTime = Date.parse(first.date);
+          const secondTime = Date.parse(second.date);
+          return (Number.isFinite(secondTime) ? secondTime : 0) - (Number.isFinite(firstTime) ? firstTime : 0);
+        });
+
+        $("#movementCount").textContent = sortedMovements.length.toLocaleString("es") +
+          (sortedMovements.length === 1 ? " movimiento" : " movimientos");
+        $("#movementTableWrap").hidden = sortedMovements.length === 0;
+        $("#movementEmptyState").classList.toggle("visible", sortedMovements.length === 0);
+        $("#movementRows").innerHTML = sortedMovements.map(function (movement) {
+          const product = products.find(function (item) { return item.id === movement.productId; });
+          const isOut = movement.type === "out";
+          const date = new Date(movement.date);
+          const dateLabel = Number.isNaN(date.getTime())
+            ? "Fecha no disponible"
+            : new Intl.DateTimeFormat("es", { dateStyle: "medium", timeStyle: "short" }).format(date);
+          const productName = movement.productName || (product && product.name) || "Producto no disponible";
+          const productSku = movement.productSku || (product && product.sku) || "";
+          return '<tr>' +
+            '<td>' + escapeHtml(dateLabel) + '</td>' +
+            '<td><div class="product-name">' + escapeHtml(productName) + '</div>' +
+              (productSku ? '<div class="product-category">' + escapeHtml(productSku) + '</div>' : '') + '</td>' +
+            '<td><span class="badge ' + (isOut ? "badge-out" : "badge-in") + '">' + (isOut ? "Salida" : "Entrada") + '</span></td>' +
+            '<td><span class="stock-number">' + Number(movement.quantity).toLocaleString("es") + '</span><span class="stock-unit">unid.</span></td>' +
+            '<td>' + (movement.note ? escapeHtml(movement.note) : "—") + '</td>' +
+            '</tr>';
+        }).join("");
       }
 
       function openProductDialog(product) {
@@ -541,13 +593,15 @@
         const movement = {
           id: window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
           productId: product.id,
+          productName: product.name,
+          productSku: product.sku,
           type: type,
           quantity: quantity,
           note: $("#movementNote").value.trim(),
           date: new Date().toISOString()
         };
         products = products.map(function (item) { return item.id === product.id ? updated : item; });
-        movements = movements.concat(movement).slice(-500);
+        movements = movements.concat(movement);
         try {
           saveData();
         } catch (error) {
