@@ -244,11 +244,8 @@
         <div class="form-field"><label for="productSku">SKU / Código *</label><input class="field-control" id="productSku" name="sku" maxlength="30" required placeholder="Ej. EPP-001"></div>
         <div class="form-field"><label for="productCategory">Categoría *</label><input class="field-control" id="productCategory" name="category" maxlength="40" required placeholder="Ej. Seguridad"></div>
         <div class="form-field"><label for="productUnit">Unidad de medida *</label><select class="field-control" id="productUnit" name="unit" required>
-          <option value="pza">Piezas (pza)</option><option value="m">Metros (m)</option><option value="cm">Centímetros (cm)</option>
-          <option value="kg">Kilogramos (kg)</option><option value="g">Gramos (g)</option><option value="L">Litros (L)</option>
-          <option value="ml">Mililitros (ml)</option><option value="par">Pares (par)</option><option value="caja">Cajas (caja)</option>
-          <option value="paq">Paquetes (paq)</option><option value="rollo">Rollos (rollo)</option><option value="docena">Docenas (docena)</option>
-          <option value="unid.">Unidad genérica (unid.)</option>
+          <option value="piezas">Piezas</option><option value="rollos">Rollos</option><option value="cajas">Cajas</option>
+          <option value="costales">Costales</option><option value="bolsas">Bolsas</option><option value="madejas">Madejas</option><option value="latas">Latas</option>
         </select></div>
         <div class="form-field"><label for="productQuantity">Existencias iniciales *</label><input class="field-control" id="productQuantity" name="quantity" type="number" min="0" max="1000000000" step="1" required value="0"><p class="field-hint">Las existencias y el mínimo usarán esta unidad.</p></div>
         <div class="form-field"><label for="productMinimum">Stock mínimo *</label><input class="field-control" id="productMinimum" name="minimum" type="number" min="0" max="1000000000" step="1" required value="5"><p class="field-hint">Se marcará como bajo al llegar a este nivel.</p></div>
@@ -299,7 +296,7 @@
       const HISTORY_KEY = "bodega-clara-movements-v1";
       const SECURITY_KEY = "bodega-clara-security-v1";
       const SECURITY_ITERATIONS = 180000;
-      const VALID_UNITS = new Set(["pza", "m", "cm", "kg", "g", "L", "ml", "par", "caja", "paq", "rollo", "docena", "unid."]);
+      const VALID_UNITS = new Set(["piezas", "rollos", "cajas", "costales", "bolsas", "madejas", "latas"]);
       const $ = (selector) => document.querySelector(selector);
       let products = [];
       let movements = [];
@@ -425,11 +422,19 @@
         $("#productDialogTitle").textContent = product ? "Editar producto" : "Agregar producto";
         $("#productDialog .dialog-copy").textContent = product ? "Actualiza la información del producto." : "Completa los datos para registrar un producto.";
         $("#saveProductButton").textContent = product ? "Guardar cambios" : "Guardar producto";
+        const unitSelect = $("#productUnit");
+        unitSelect.querySelectorAll("option[data-legacy-unit]").forEach(function (option) { option.remove(); });
         if (product) {
+          const currentUnit = typeof product.unit === "string" && product.unit ? product.unit : "unid.";
+          if (!VALID_UNITS.has(currentUnit)) {
+            const legacyOption = new Option("Unidad actual (" + currentUnit + ")", currentUnit);
+            legacyOption.dataset.legacyUnit = "true";
+            unitSelect.add(legacyOption);
+          }
           $("#productName").value = product.name;
           $("#productSku").value = product.sku;
           $("#productCategory").value = product.category;
-          $("#productUnit").value = VALID_UNITS.has(product.unit) ? product.unit : "unid.";
+          unitSelect.value = currentUnit;
           $("#productQuantity").value = product.quantity;
           $("#productMinimum").value = product.minimum;
           $("#productLocation").value = product.location;
@@ -527,15 +532,18 @@
         const duplicate = products.some(function (product) {
           return normalizeSku(product.sku) === sku && product.id !== editingId;
         });
+        const existing = products.find(function (product) { return product.id === editingId; });
 
         if (!name || !sku || !category || !location) return showFormError(errorBox, "Completa todos los campos obligatorios.");
-        if (!VALID_UNITS.has(unit)) return showFormError(errorBox, "Selecciona una unidad de medida válida.");
+        const existingUnit = existing && existing.unit ? existing.unit : "unid.";
+        if (!VALID_UNITS.has(unit) && (!existing || unit !== existingUnit)) {
+          return showFormError(errorBox, "Selecciona una unidad de medida válida.");
+        }
         if (!Number.isSafeInteger(quantity) || quantity < 0 || !Number.isSafeInteger(minimum) || minimum < 0) {
           return showFormError(errorBox, "Las existencias y el mínimo deben ser números enteros iguales o mayores que cero.");
         }
         if (duplicate) return showFormError(errorBox, "Ya existe un producto con ese SKU. Cada código debe ser único.");
 
-        const existing = products.find(function (product) { return product.id === editingId; });
         const updated = {
           id: existing ? existing.id : (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)),
           name: name,
