@@ -25,6 +25,7 @@
     }
 
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body { margin: 0; background: var(--canvas); color: var(--ink); }
     button, input, select { font: inherit; }
     button { cursor: pointer; }
@@ -165,7 +166,7 @@
       <div>
         <p class="eyebrow">Resumen de bodega</p>
         <h1>Tu inventario, bajo control.</h1>
-        <p class="intro-copy">Controla telas y vinilos por rollo, con el metraje de cada uno.</p>
+        <p class="intro-copy">Controla telas, vinilos y otros materiales por la unidad que prefieras.</p>
       </div>
       <button class="button button-primary" id="addProductButton" type="button"><span class="plus" aria-hidden="true">+</span> Agregar producto</button>
     </section>
@@ -229,7 +230,7 @@
       </div>
       <div class="panel-foot"><span id="movementCount">0 movimientos</span><span>Se muestran todos los movimientos guardados.</span></div>
     </section>
-    <p class="notice"><strong>Reglas de inventario:</strong> telas y vinilos por rollos · registra el metraje de cada rollo · cantidades enteras de rollos · clave requerida para agregar productos y registrar movimientos protegidos.</p>
+    <p class="notice"><strong>Reglas de inventario:</strong> registra las piezas de cada unidad en orden, separadas por comas · los rollos también requieren su metraje individual · clave requerida para agregar productos y registrar movimientos protegidos.</p>
   </main>
 
   <dialog id="productDialog" aria-labelledby="productDialogTitle">
@@ -246,15 +247,25 @@
           <option value="Tela">Tela</option><option value="Vinilo">Vinilo</option><option value="Forro">Forro</option>
           <option value="Lona">Lona</option><option value="Adhesivo">Adhesivo</option><option value="Otro">Otro</option>
         </select></div>
-        <input type="hidden" id="productUnit" value="rollos">
-        <div class="form-field"><label for="productQuantity">Cantidad de rollos *</label><input class="field-control" id="productQuantity" name="quantity" type="number" min="0" max="1000000000" step="1" required value="0"><p class="field-hint">Indica cuántos rollos tienes.</p></div>
-        <div class="form-field"><label for="rollMeters">Metraje de cada rollo *</label><input class="field-control" id="rollMeters" type="text" inputmode="decimal" required placeholder="Ej. 50, 45.5, 38"><p class="field-hint">Escribe un número por rollo separado por comas.</p></div>
-        <div class="form-field"><label for="productMinimum">Stock mínimo (rollos) *</label><input class="field-control" id="productMinimum" name="minimum" type="number" min="0" max="1000000000" step="1" required value="2"><p class="field-hint">Se marcará como bajo al llegar a este número de rollos.</p></div>
+        <div class="form-field"><label for="productUnit">Unidad de medida *</label><select class="field-control" id="productUnit" name="unit" required>
+          <option value="rollos">Rollos (con metraje)</option><option value="metros">Metros</option><option value="piezas">Piezas</option>
+          <option value="cajas">Cajas</option><option value="bolsas">Bolsas</option><option value="madejas">Madejas</option>
+          <option value="kilos">Kilos</option><option value="paquetes">Paquetes</option><option value="otra">Otra unidad...</option>
+        </select></div>
+        <div class="form-field" id="customUnitField" hidden><label for="customUnit">Especifica la unidad *</label><input class="field-control" id="customUnit" maxlength="24" placeholder="Ej. conos"></div>
+        <div class="form-field"><label for="productQuantity" id="productQuantityLabel">Cantidad de rollos *</label><input class="field-control" id="productQuantity" name="quantity" type="number" min="0" max="1000000000" step="1" required value="0"><p class="field-hint" id="productQuantityHint">Indica cuántos rollos tienes.</p></div>
+        <div class="form-field"><label for="piecesPerUnit" id="piecesPerUnitLabel">Piezas por rollo *</label><input class="field-control" id="piecesPerUnit" type="text" inputmode="numeric" placeholder="Ej. 12, 8, 24"><p class="field-hint" id="piecesPerUnitHint">Escribe una cantidad por cada unidad, separada por comas.</p></div>
+        <div class="form-field" id="rollMetersField"><label for="rollMeters">Metraje de cada rollo *</label><input class="field-control" id="rollMeters" type="text" inputmode="decimal" required placeholder="Ej. 50, 45.5, 38"><p class="field-hint">Escribe un número por rollo separado por comas.</p></div>
+        <div class="form-field"><label for="productMinimum" id="productMinimumLabel">Stock mínimo (rollos) *</label><input class="field-control" id="productMinimum" name="minimum" type="number" min="0" max="1000000000" step="1" required value="2"><p class="field-hint" id="productMinimumHint">Se marcará como bajo al llegar a este número de rollos.</p></div>
         <div class="form-field full"><label for="productLocation">Ubicación *</label><input class="field-control" id="productLocation" name="location" maxlength="40" required placeholder="Ej. Pasillo A · Estante 2"></div>
       </div>
       <p class="security-note" id="productSecurityNote">Al guardar este producto se solicitará la clave de seguridad para confirmar el movimiento.</p>
       <div class="form-error" id="productError" role="alert"></div>
-      <div class="dialog-actions"><button class="button button-secondary" type="button" data-close="productDialog">Cancelar</button><button class="button button-primary" type="submit" id="saveProductButton">Guardar producto</button></div>
+      <div class="dialog-actions">
+        <button class="button button-secondary button-danger" type="button" id="deleteProductButton" hidden style="margin-right:auto">Eliminar producto</button>
+        <button class="button button-secondary" type="button" data-close="productDialog">Cancelar</button>
+        <button class="button button-primary" type="submit" id="saveProductButton">Guardar producto</button>
+      </div>
     </form>
   </dialog>
 
@@ -267,8 +278,9 @@
       <input type="hidden" id="movementProductId">
       <div class="form-grid">
         <div class="form-field"><label for="movementType">Tipo de movimiento *</label><select class="field-control" id="movementType" required><option value="in">Entrada</option><option value="out">Salida</option></select></div>
-        <div class="form-field"><label for="movementQuantity">Cantidad de rollos *</label><input class="field-control" id="movementQuantity" type="number" min="1" max="1000000000" step="1" required placeholder="Ej. 3"></div>
-        <div class="form-field full"><label for="movementRollMeters" id="movementRollMetersLabel">Metraje de los rollos entrantes (m) *</label><input class="field-control" id="movementRollMeters" type="text" inputmode="decimal" required placeholder="Ej. 50, 45.5, 38"><p class="field-hint">Escribe un metraje por rollo, separado por comas.</p></div>
+        <div class="form-field"><label for="movementQuantity" id="movementQuantityLabel">Cantidad de rollos *</label><input class="field-control" id="movementQuantity" type="number" min="1" max="1000000000" step="1" required placeholder="Ej. 3"></div>
+        <div class="form-field full"><label for="movementPiecesPerUnit" id="movementPiecesPerUnitLabel">Piezas de cada rollo *</label><input class="field-control" id="movementPiecesPerUnit" type="text" inputmode="numeric" required placeholder="Ej. 12, 8, 24"><p class="field-hint">Escribe una cantidad de piezas por cada unidad que mueves, separada por comas.</p></div>
+        <div class="form-field full" id="movementRollMetersField"><label for="movementRollMeters" id="movementRollMetersLabel">Metraje de los rollos entrantes (m) *</label><input class="field-control" id="movementRollMeters" type="text" inputmode="decimal" required placeholder="Ej. 50, 45.5, 38"><p class="field-hint">Escribe un metraje por rollo, separado por comas.</p></div>
         <div class="form-field full"><label for="movementNote">Nota (opcional)</label><input class="field-control" id="movementNote" maxlength="80" placeholder="Ej. Orden de compra #123"></div>
       </div>
       <div class="form-error" id="movementError" role="alert"></div>
@@ -298,15 +310,17 @@
       const STORAGE_KEY = "bodega-clara-inventory-v1";
       const HISTORY_KEY = "bodega-clara-movements-v1";
       const SECURITY_KEY = "bodega-clara-security-v1";
+      const DELETE_SECURITY_KEY = "bodega-clara-delete-security-v1";
       const SECURITY_ITERATIONS = 180000;
       const VALID_UNITS = new Set(["litros", "pzas", "rollos", "bolsas de 100 pzas", "cajas"]);
-      const UNIT_ALIASES = { piezas: "pzas", pza: "pzas", rollo: "rollos", caja: "cajas", L: "litros" };
+      const UNIT_ALIASES = { pza: "pzas", rollo: "rollos", caja: "cajas", L: "litros" };
       const $ = (selector) => document.querySelector(selector);
       let products = [];
       let movements = [];
       let toastTimer;
       let pendingProtectedAction = null;
       let configuringSecurityKey = false;
+      let activeSecurityKey = SECURITY_KEY;
 
       function escapeHtml(value) {
         return String(value).replace(/[&<>"']/g, function (character) {
@@ -350,6 +364,68 @@
         return UNIT_ALIASES[unit] || unit || "unid.";
       }
 
+      function productUnit(product) {
+        return normalizeUnit(product.unit || "rollos");
+      }
+
+      function unitItemLabel(unit) {
+        const labels = {
+          rollos: "rollo", metros: "metro", piezas: "unidad", cajas: "caja",
+          bolsas: "bolsa", madejas: "madeja", kilos: "kilo", paquetes: "paquete"
+        };
+        return labels[unit] || "unidad de " + unit;
+      }
+
+      function getPiecesPerUnit(product) {
+        if (Array.isArray(product.piecesPerUnit) && product.piecesPerUnit.length === product.quantity) {
+          return product.piecesPerUnit;
+        }
+        if (Number.isSafeInteger(product.piecesPerUnit) && product.piecesPerUnit > 0) {
+          return Array.from({ length: product.quantity }, function () { return product.piecesPerUnit; });
+        }
+        return Array.from({ length: product.quantity }, function () { return 1; });
+      }
+
+      function totalPieces(product) {
+        return getPiecesPerUnit(product).reduce(function (total, count) { return total + count; }, 0);
+      }
+
+      function parsePiecesPerUnit(value) {
+        if (!String(value).trim()) return [];
+        return String(value).split(",").map(function (count) { return Number(count.trim()); });
+      }
+
+      function getMovementPieces(movement) {
+        if (Array.isArray(movement.piecesPerUnit) && movement.piecesPerUnit.length === movement.quantity) {
+          return movement.piecesPerUnit;
+        }
+        if (Number.isSafeInteger(movement.piecesPerUnit) && movement.piecesPerUnit > 0) {
+          return Array.from({ length: movement.quantity }, function () { return movement.piecesPerUnit; });
+        }
+        return Array.from({ length: movement.quantity }, function () { return 1; });
+      }
+
+      function getSelectedProductUnit() {
+        return $("#productUnit").value === "otra" ? $("#customUnit").value.trim() : $("#productUnit").value;
+      }
+
+      function updateProductUnitFields() {
+        const selectedUnit = $("#productUnit").value;
+        const unit = selectedUnit === "otra" ? ($("#customUnit").value.trim() || "unidad") : selectedUnit;
+        const isRoll = selectedUnit === "rollos";
+        const pieceUnit = selectedUnit === "otra" ? "unidad de " + unit : unitItemLabel(selectedUnit);
+        $("#customUnitField").hidden = selectedUnit !== "otra";
+        $("#customUnit").required = selectedUnit === "otra";
+        $("#rollMetersField").hidden = !isRoll;
+        $("#rollMeters").required = isRoll && Number($("#productQuantity").value) > 0;
+        $("#piecesPerUnit").required = Number($("#productQuantity").value) > 0;
+        $("#productQuantityLabel").textContent = "Cantidad de " + unit + " *";
+        $("#productQuantityHint").textContent = "Indica cuántos " + unit + " tienes.";
+        $("#productMinimumLabel").textContent = "Stock mínimo (" + unit + ") *";
+        $("#productMinimumHint").textContent = "Se marcará como bajo al llegar a este número de " + unit + ".";
+        $("#piecesPerUnitLabel").textContent = "Piezas por cada " + pieceUnit + " *";
+      }
+
       function parseRollMeters(value) {
         if (!String(value).trim()) return [];
         return String(value).split(",").map(function (meter) { return Number(meter.trim().replace(",", ".")); });
@@ -374,13 +450,22 @@
         return { rollMeters: rollMeters, totalMeters: totalMeters };
       }
 
+      function updateMovementUnitFields(product) {
+        const isRoll = productUnit(product) === "rollos";
+        const unit = productUnit(product);
+        $("#movementQuantityLabel").textContent = "Cantidad de " + unit + " *";
+        $("#movementPiecesPerUnitLabel").textContent = "Piezas de cada " + unitItemLabel(unit) + " *";
+        $("#movementRollMetersField").hidden = !isRoll;
+        $("#movementRollMeters").required = isRoll;
+      }
+
       function render() {
         const query = $("#searchInput").value.trim().toLocaleLowerCase("es");
         const filter = $("#stockFilter").value;
         const filtered = products.filter(function (product) {
-          const inventory = getRollInventory(product);
+          const inventory = productUnit(product) === "rollos" ? getRollInventory(product) : null;
           const matchesQuery = [product.name, product.presentation || product.sku || "", product.location, product.category,
-            inventory.rollMeters.join(", ")]
+            productUnit(product), inventory ? inventory.rollMeters.join(", ") : ""]
             .some(function (value) { return value.toLocaleLowerCase("es").includes(query); });
           const status = productStatus(product);
           const matchesFilter = filter === "all" ||
@@ -396,16 +481,22 @@
         $("#resultsLabel").textContent = filtered.length.toLocaleString("es") + (filtered.length === 1 ? " producto" : " productos");
         $("#productRows").innerHTML = filtered.map(function (product) {
           const status = productStatus(product);
-          const inventory = getRollInventory(product);
-          const rollDetail = inventory.rollMeters.length
-            ? inventory.rollMeters.map(function (meters) { return formatMeters(meters) + " m"; }).join(" · ")
-            : "Sin rollos";
+          const unit = productUnit(product);
+          const inventory = unit === "rollos" ? getRollInventory(product) : null;
+          const unitWord = unitItemLabel(unit);
+          const pieceCounts = getPiecesPerUnit(product);
+          const quantityDetails = [
+            totalPieces(product).toLocaleString("es") + " piezas totales · piezas por " + unitWord + ": " +
+              (pieceCounts.join(", ") || "sin unidades registradas"),
+            inventory ? formatMeters(inventory.totalMeters) + " m totales · " +
+              (inventory.rollMeters.map(function (meters) { return formatMeters(meters) + " m"; }).join(" · ") || "Sin rollos") : ""
+          ].filter(Boolean).join(" · ");
           const initials = product.name.trim().split(/\s+/).slice(0, 2).map(function (word) { return word[0]; }).join("").toLocaleUpperCase("es");
           return '<tr>' +
             '<td><div class="product-cell"><div class="product-avatar" aria-hidden="true">' + escapeHtml(initials) + '</div><div><div class="product-name">' + escapeHtml(product.name) + '</div><div class="product-category">' + escapeHtml(product.category) + '</div></div></div></td>' +
             '<td><span class="product-presentation">' + escapeHtml(product.presentation || product.sku || "Sin especificar") + '</span></td>' +
             '<td>' + escapeHtml(product.location) + '</td>' +
-            '<td><span class="stock-number">' + product.quantity.toLocaleString("es") + '</span><span class="stock-unit">rollos</span><div class="product-category">' + formatMeters(inventory.totalMeters) + ' m totales · ' + escapeHtml(rollDetail) + '</div></td>' +
+            '<td><span class="stock-number">' + product.quantity.toLocaleString("es") + '</span><span class="stock-unit">' + escapeHtml(unit) + '</span><div class="product-category">' + escapeHtml(quantityDetails) + '</div></td>' +
             '<td><span class="badge ' + status.className + '">' + status.label + '</span></td>' +
             '<td><div class="row-actions"><button class="button button-quiet" type="button" data-action="movement" data-id="' + escapeHtml(product.id) + '">Mover stock</button><button class="button button-quiet" type="button" data-action="edit" data-id="' + escapeHtml(product.id) + '" aria-label="Editar ' + escapeHtml(product.name) + '">Editar</button></div></td>' +
             '</tr>';
@@ -443,13 +534,23 @@
           const productName = movement.productName || (product && product.name) || "Producto no disponible";
           const productPresentation = movement.productPresentation || movement.productSku ||
             (product && (product.presentation || product.sku)) || "";
+          const movementUnit = movement.unit || (product ? productUnit(product) : "unid.");
+          const movementPieces = getMovementPieces(movement);
+          const piecesInMovement = movementPieces.reduce(function (total, count) { return total + count; }, 0);
+          const movementDetails = [
+            piecesInMovement.toLocaleString("es") + " piezas · por " + unitItemLabel(movementUnit) + ": " +
+              (movementPieces.join(", ") || "sin unidades"),
+            Array.isArray(movement.rollMeters) && movement.rollMeters.length
+              ? movement.rollMeters.map(function (meters) { return formatMeters(meters) + " m"; }).join(" · ")
+              : ""
+          ].filter(Boolean).join(" · ");
           return '<tr>' +
             '<td>' + escapeHtml(dateLabel) + '</td>' +
             '<td><div class="product-name">' + escapeHtml(productName) + '</div>' +
               (productPresentation ? '<div class="product-category">' + escapeHtml(productPresentation) + '</div>' : '') + '</td>' +
             '<td><span class="badge ' + (isOut ? "badge-out" : "badge-in") + '">' + (isOut ? "Salida" : "Entrada") + '</span></td>' +
-            '<td><span class="stock-number">' + Number(movement.quantity).toLocaleString("es") + '</span><span class="stock-unit">rollos</span>' +
-              (Array.isArray(movement.rollMeters) ? '<div class="product-category">' + movement.rollMeters.map(formatMeters).join(" m · ") + ' m</div>' : '') + '</td>' +
+            '<td><span class="stock-number">' + Number(movement.quantity).toLocaleString("es") + '</span><span class="stock-unit">' + escapeHtml(movementUnit) + '</span>' +
+              '<div class="product-category">' + escapeHtml(movementDetails) + '</div></td>' +
             '<td>' + (movement.note ? escapeHtml(movement.note) : "—") + '</td>' +
             '</tr>';
         }).join("");
@@ -462,6 +563,9 @@
         $("#productDialogTitle").textContent = product ? "Editar producto" : "Agregar producto";
         $("#productDialog .dialog-copy").textContent = product ? "Actualiza la información del producto." : "Completa los datos para registrar un producto.";
         $("#saveProductButton").textContent = product ? "Guardar cambios" : "Guardar producto";
+        $("#deleteProductButton").hidden = !product;
+        $("#customUnit").value = "";
+        $("#productUnit").value = "rollos";
         if (product) {
           $("#productName").value = product.name;
           $("#productPresentation").value = product.presentation || product.sku || "";
@@ -473,12 +577,20 @@
             categorySelect.add(legacyCategory);
           }
           $("#productCategory").value = product.category;
-          $("#productUnit").value = "rollos";
+          const unit = productUnit(product);
+          if (Array.from($("#productUnit").options).some(function (option) { return option.value === unit; })) {
+            $("#productUnit").value = unit;
+          } else {
+            $("#productUnit").value = "otra";
+            $("#customUnit").value = unit;
+          }
           $("#productQuantity").value = product.quantity;
-          $("#rollMeters").value = getRollMeters(product).join(", ");
+          $("#piecesPerUnit").value = getPiecesPerUnit(product).join(", ");
+          $("#rollMeters").value = unit === "rollos" ? getRollMeters(product).join(", ") : "";
           $("#productMinimum").value = product.minimum;
           $("#productLocation").value = product.location;
         }
+        updateProductUnitFields();
         $("#productDialog").showModal();
         $("#productName").focus();
       }
@@ -512,8 +624,8 @@
         );
       }
 
-      function readSecuritySettings() {
-        const stored = localStorage.getItem(SECURITY_KEY);
+      function readSecuritySettings(storageKey) {
+        const stored = localStorage.getItem(storageKey || SECURITY_KEY);
         if (stored === null) return null;
         const settings = JSON.parse(stored);
         if (!settings || typeof settings.salt !== "string" || !/^[0-9a-f]{32}$/i.test(settings.salt) ||
@@ -524,17 +636,21 @@
         return settings;
       }
 
-      function requestProtectedAction(actionLabel, callback) {
+      function requestProtectedAction(actionLabel, callback, storageKey) {
         pendingProtectedAction = callback;
+        activeSecurityKey = storageKey || SECURITY_KEY;
         $("#securityError").classList.remove("visible");
         $("#securityForm").reset();
         try {
-          configuringSecurityKey = readSecuritySettings() === null;
+          configuringSecurityKey = readSecuritySettings(activeSecurityKey) === null;
         } catch (error) {
           showFormError($("#securityError"), "No se pudo leer la configuración de seguridad. " + error.message);
           configuringSecurityKey = false;
         }
-        $("#securityTitle").textContent = configuringSecurityKey ? "Configura tu clave" : "Clave de seguridad";
+        const isDeleteKey = activeSecurityKey === DELETE_SECURITY_KEY;
+        $("#securityTitle").textContent = configuringSecurityKey
+          ? (isDeleteKey ? "Configura la clave de eliminación" : "Configura tu clave")
+          : (isDeleteKey ? "Clave de eliminación" : "Clave de seguridad");
         $("#securityCopy").textContent = configuringSecurityKey
           ? "Crea una clave para autorizar " + actionLabel + "."
           : "Ingresa tu clave para autorizar " + actionLabel + ".";
@@ -548,6 +664,32 @@
 
       $("#addProductButton").addEventListener("click", function () { openProductDialog(null); });
       $("#emptyAddButton").addEventListener("click", function () { openProductDialog(null); });
+      $("#productUnit").addEventListener("change", updateProductUnitFields);
+      $("#customUnit").addEventListener("input", updateProductUnitFields);
+      $("#productQuantity").addEventListener("input", updateProductUnitFields);
+      $("#deleteProductButton").addEventListener("click", function () {
+        const productId = $("#editingId").value;
+        const product = products.find(function (item) { return item.id === productId; });
+        if (!product) return;
+
+        requestProtectedAction("eliminar este producto", function () {
+          const previousProducts = products;
+          const previousMovements = movements;
+          products = products.filter(function (item) { return item.id !== productId; });
+          movements = movements.filter(function (item) { return item.productId !== productId; });
+          try {
+            saveData();
+          } catch (error) {
+            products = previousProducts;
+            movements = previousMovements;
+            showFormError($("#productError"), "No se pudo eliminar el producto.");
+            return;
+          }
+          $("#productDialog").close();
+          render();
+          showToast("Producto eliminado.");
+        }, DELETE_SECURITY_KEY);
+      });
       $("#searchInput").addEventListener("input", render);
       $("#stockFilter").addEventListener("change", render);
 
@@ -567,21 +709,33 @@
         const name = $("#productName").value.trim();
         const presentation = $("#productPresentation").value.trim();
         const category = $("#productCategory").value.trim();
-        const unit = $("#productUnit").value;
+        const unit = getSelectedProductUnit();
         const location = $("#productLocation").value.trim();
         const quantity = Number($("#productQuantity").value);
+        const perUnitPieces = parsePiecesPerUnit($("#piecesPerUnit").value);
         const minimum = Number($("#productMinimum").value);
-        const rollMeters = parseRollMeters($("#rollMeters").value);
+        const rollMeters = unit === "rollos" ? parseRollMeters($("#rollMeters").value) : [];
         const existing = products.find(function (product) { return product.id === editingId; });
 
         if (!name || !presentation || !category || !location) return showFormError(errorBox, "Completa todos los campos obligatorios.");
-        if (!Number.isSafeInteger(quantity) || quantity < 0 || !Number.isSafeInteger(minimum) || minimum < 0) {
-          return showFormError(errorBox, "La cantidad de rollos y el mínimo deben ser números enteros iguales o mayores que cero.");
+        if (!unit) return showFormError(errorBox, "Selecciona o escribe una unidad de medida.");
+        if (perUnitPieces.length !== quantity) {
+          return showFormError(errorBox, "Escribe un número de piezas por cada unidad en existencia.");
         }
-        if (rollMeters.length !== quantity) {
+        if (perUnitPieces.some(function (count) { return !Number.isSafeInteger(count) || count <= 0; })) {
+          return showFormError(errorBox, "Cada unidad debe contener un número entero de piezas mayor que cero.");
+        }
+        if (!Number.isSafeInteger(quantity) || quantity < 0 || !Number.isSafeInteger(minimum) || minimum < 0) {
+          return showFormError(errorBox, "La cantidad y el stock mínimo deben ser números enteros iguales o mayores que cero.");
+        }
+        const piecesTotal = perUnitPieces.reduce(function (total, count) { return total + count; }, 0);
+        if (!Number.isSafeInteger(piecesTotal)) {
+          return showFormError(errorBox, "El total de piezas excede el límite permitido.");
+        }
+        if (unit === "rollos" && rollMeters.length !== quantity) {
           return showFormError(errorBox, "Debes escribir " + quantity + " metrajes, uno por cada rollo.");
         }
-        if (rollMeters.some(function (meters) { return !Number.isFinite(meters) || meters <= 0; })) {
+        if (unit === "rollos" && rollMeters.some(function (meters) { return !Number.isFinite(meters) || meters <= 0; })) {
           return showFormError(errorBox, "El metraje de cada rollo debe ser mayor que cero.");
         }
         const updated = {
@@ -592,6 +746,7 @@
           unit: unit,
           location: location,
           quantity: quantity,
+          piecesPerUnit: perUnitPieces,
           minimum: minimum,
           rollMeters: rollMeters
         };
@@ -632,10 +787,15 @@
           $("#movementForm").reset();
           $("#movementError").classList.remove("visible");
           $("#movementProductId").value = product.id;
-          const inventory = getRollInventory(product);
+          updateMovementUnitFields(product);
+          const unit = productUnit(product);
+          const inventory = unit === "rollos" ? getRollInventory(product) : null;
           $("#movementProductName").textContent = product.name + " · " + product.quantity.toLocaleString("es") +
-            " rollos · " + formatMeters(inventory.totalMeters) + " m disponibles";
-          $("#movementRollMetersLabel").textContent = "Metraje de los rollos entrantes (m) *";
+            " " + unit + " · " + totalPieces(product).toLocaleString("es") + " piezas" +
+            (inventory ? " · " + formatMeters(inventory.totalMeters) + " m" : "") + " disponibles";
+          $("#movementRollMetersLabel").textContent = $("#movementType").value === "out"
+            ? "Metraje de los rollos retirados (m) *"
+            : "Metraje de los rollos entrantes (m) *";
           $("#movementDialog").showModal();
           $("#movementQuantity").focus();
         }
@@ -652,9 +812,12 @@
 
       $("#movementType").addEventListener("change", function () {
         const isOut = $("#movementType").value === "out";
-        $("#movementRollMetersLabel").textContent = isOut
-          ? "Metraje de los rollos retirados (m) *"
-          : "Metraje de los rollos entrantes (m) *";
+        const product = products.find(function (item) { return item.id === $("#movementProductId").value; });
+        if (product && productUnit(product) === "rollos") {
+          $("#movementRollMetersLabel").textContent = isOut
+            ? "Metraje de los rollos retirados (m) *"
+            : "Metraje de los rollos entrantes (m) *";
+        }
         $("#movementRollMeters").placeholder = isOut ? "Ej. 50, 45.5" : "Ej. 50, 45.5, 38";
       });
 
@@ -664,38 +827,74 @@
         const product = products.find(function (item) { return item.id === $("#movementProductId").value; });
         const quantity = Number($("#movementQuantity").value);
         const type = $("#movementType").value;
-        const rollMeters = parseRollMeters($("#movementRollMeters").value);
+        const unit = product ? productUnit(product) : "";
+        const isRoll = unit === "rollos";
+        const rollMeters = isRoll ? parseRollMeters($("#movementRollMeters").value) : [];
+        const movedUnitPieces = parsePiecesPerUnit($("#movementPiecesPerUnit").value);
         if (!product) return showFormError(errorBox, "No se encontró el producto seleccionado.");
         if (!Number.isSafeInteger(quantity) || quantity <= 0) return showFormError(errorBox, "La cantidad debe ser un número entero mayor que cero.");
-        if (rollMeters.length !== quantity) return showFormError(errorBox, "Escribe " + quantity + " metrajes, uno por cada rollo.");
-        if (rollMeters.some(function (meters) { return !Number.isFinite(meters) || meters <= 0; })) {
+        if (movedUnitPieces.length !== quantity) return showFormError(errorBox, "Escribe la cantidad de piezas por cada unidad que mueves.");
+        if (movedUnitPieces.some(function (count) { return !Number.isSafeInteger(count) || count <= 0; })) {
+          return showFormError(errorBox, "Cada unidad debe contener un número entero de piezas mayor que cero.");
+        }
+        if (isRoll && rollMeters.length !== quantity) return showFormError(errorBox, "Escribe " + quantity + " metrajes, uno por cada rollo.");
+        if (isRoll && rollMeters.some(function (meters) { return !Number.isFinite(meters) || meters <= 0; })) {
           return showFormError(errorBox, "El metraje de cada rollo debe ser mayor que cero.");
         }
         if (type === "out" && quantity > product.quantity) {
-          return showFormError(errorBox, "No hay suficientes rollos. Disponible: " + product.quantity.toLocaleString("es") + ".");
+          return showFormError(errorBox, "No hay suficientes " + unit + ". Disponible: " + product.quantity.toLocaleString("es") + ".");
+        }
+        const movedPieces = movedUnitPieces.reduce(function (total, count) { return total + count; }, 0);
+        if (!Number.isSafeInteger(movedPieces)) {
+          return showFormError(errorBox, "El total de piezas del movimiento excede el límite permitido.");
         }
 
-        let currentRollMeters = getRollMeters(product).slice();
+        let currentRollMeters = [];
+        let currentUnitPieces = getPiecesPerUnit(product).slice();
+        let updatedQuantity = product.quantity + (type === "in" ? quantity : -quantity);
         if (type === "in") {
-          currentRollMeters = currentRollMeters.concat(rollMeters);
+          currentUnitPieces = currentUnitPieces.concat(movedUnitPieces);
         } else {
-          rollMeters.forEach(function (meters) {
-            const matchingIndex = currentRollMeters.findIndex(function (currentMeters) { return currentMeters === meters; });
-            if (matchingIndex >= 0) currentRollMeters.splice(matchingIndex, 1);
+          movedUnitPieces.forEach(function (count) {
+            const matchingIndex = currentUnitPieces.indexOf(count);
+            if (matchingIndex >= 0) currentUnitPieces.splice(matchingIndex, 1);
           });
-          if (currentRollMeters.length !== product.quantity - quantity) {
-            return showFormError(errorBox, "Los metrajes indicados no coinciden con los rollos disponibles.");
+          if (currentUnitPieces.length !== product.quantity - quantity) {
+            return showFormError(errorBox, "Las piezas indicadas no coinciden con las unidades disponibles.");
           }
         }
-        const updated = Object.assign({}, product, { quantity: currentRollMeters.length, rollMeters: currentRollMeters, unit: "rollos" });
+        if (isRoll) {
+          currentRollMeters = getRollMeters(product).slice();
+          if (type === "in") {
+            currentRollMeters = currentRollMeters.concat(rollMeters);
+          } else {
+            rollMeters.forEach(function (meters) {
+              const matchingIndex = currentRollMeters.findIndex(function (currentMeters) { return currentMeters === meters; });
+              if (matchingIndex >= 0) currentRollMeters.splice(matchingIndex, 1);
+            });
+            if (currentRollMeters.length !== product.quantity - quantity) {
+              return showFormError(errorBox, "Los metrajes indicados no coinciden con los rollos disponibles.");
+            }
+          }
+          updatedQuantity = currentRollMeters.length;
+        } else {
+          updatedQuantity = currentUnitPieces.length;
+        }
+        const updatedPiecesTotal = currentUnitPieces.reduce(function (total, count) { return total + count; }, 0);
+        if (!Number.isSafeInteger(updatedPiecesTotal)) {
+          return showFormError(errorBox, "El total de piezas en inventario excede el límite permitido.");
+        }
+        const updated = Object.assign({}, product, { quantity: updatedQuantity, unit: unit, piecesPerUnit: currentUnitPieces });
+        if (isRoll) updated.rollMeters = currentRollMeters;
         const movement = {
           id: window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
           productId: product.id,
           productName: product.name,
           productPresentation: product.presentation || product.sku || "",
-          unit: normalizeUnit(product.unit),
+          unit: unit,
           type: type,
           quantity: quantity,
+          piecesPerUnit: movedUnitPieces,
           rollMeters: rollMeters,
           note: $("#movementNote").value.trim(),
           date: new Date().toISOString()
@@ -712,7 +911,8 @@
         $("#movementDialog").close();
         render();
         showToast((type === "in" ? "Entrada" : "Salida") + " registrada: " + quantity.toLocaleString("es") +
-          " rollos (" + rollMeters.map(formatMeters).join(", ") + " m).");
+          " " + unit + " · " + movedPieces.toLocaleString("es") + " piezas" +
+          (isRoll ? " (" + rollMeters.map(formatMeters).join(", ") + " m)" : "") + ".");
       }
 
       $("#securityForm").addEventListener("submit", async function (event) {
@@ -729,13 +929,23 @@
           if (configuringSecurityKey) {
             const salt = window.crypto.getRandomValues(new Uint8Array(16));
             const hash = await deriveSecurityHash(key, salt);
-            localStorage.setItem(SECURITY_KEY, JSON.stringify({
+            if (activeSecurityKey === DELETE_SECURITY_KEY) {
+              const normalSettings = readSecuritySettings(SECURITY_KEY);
+              if (normalSettings) {
+                const normalSalt = new Uint8Array(normalSettings.salt.match(/.{2}/g).map(function (byte) { return parseInt(byte, 16); }));
+                const normalHash = await deriveSecurityHash(key, normalSalt);
+                if (bytesToHex(normalHash) === normalSettings.hash) {
+                  return showFormError(errorBox, "La clave de eliminación debe ser diferente de la clave general.");
+                }
+              }
+            }
+            localStorage.setItem(activeSecurityKey, JSON.stringify({
               salt: bytesToHex(salt),
               hash: bytesToHex(hash),
               iterations: SECURITY_ITERATIONS
             }));
           } else {
-            const settings = readSecuritySettings();
+            const settings = readSecuritySettings(activeSecurityKey);
             if (!settings) return showFormError(errorBox, "No hay una clave configurada. Intenta de nuevo.");
             const salt = new Uint8Array(settings.salt.match(/.{2}/g).map(function (byte) { return parseInt(byte, 16); }));
             const hash = await deriveSecurityHash(key, salt);
@@ -762,11 +972,18 @@
         products = readStoredArray(STORAGE_KEY);
         movements = readStoredArray(HISTORY_KEY);
         const validProducts = products.every(function (product) {
+          const validPiecesPerUnit = product && (product.piecesPerUnit === undefined ||
+            (Number.isSafeInteger(product.piecesPerUnit) && product.piecesPerUnit > 0 &&
+              Number.isSafeInteger(product.quantity * product.piecesPerUnit)) ||
+            (Array.isArray(product.piecesPerUnit) && product.piecesPerUnit.length === product.quantity &&
+              product.piecesPerUnit.every(function (count) { return Number.isSafeInteger(count) && count > 0; }) &&
+              Number.isSafeInteger(product.piecesPerUnit.reduce(function (total, count) { return total + count; }, 0))));
           return product && typeof product.id === "string" && typeof product.name === "string" &&
             (typeof product.presentation === "string" || typeof product.sku === "string") &&
             typeof product.category === "string" &&
             typeof product.location === "string" && Number.isSafeInteger(product.quantity) &&
-            product.quantity >= 0 && Number.isSafeInteger(product.minimum) && product.minimum >= 0;
+            product.quantity >= 0 && Number.isSafeInteger(product.minimum) && product.minimum >= 0 &&
+            validPiecesPerUnit;
         });
         if (!validProducts) throw new Error("Los productos guardados no cumplen el formato esperado.");
       } catch (error) {
