@@ -278,9 +278,11 @@
       <input type="hidden" id="movementProductId">
       <div class="form-grid">
         <div class="form-field"><label for="movementType">Tipo de movimiento *</label><select class="field-control" id="movementType" required><option value="in">Entrada</option><option value="out">Salida</option></select></div>
-        <div class="form-field"><label for="movementQuantity" id="movementQuantityLabel">Cantidad de rollos *</label><input class="field-control" id="movementQuantity" type="number" min="1" max="1000000000" step="1" required placeholder="Ej. 3"></div>
-        <div class="form-field full"><label for="movementPiecesPerUnit" id="movementPiecesPerUnitLabel">Piezas de cada rollo *</label><input class="field-control" id="movementPiecesPerUnit" type="text" inputmode="numeric" required placeholder="Ej. 12, 8, 24"><p class="field-hint">Escribe una cantidad de piezas por cada unidad que mueves, separada por comas.</p></div>
+        <div class="form-field full" id="movementOutModeField" hidden><label for="movementOutMode">Tipo de salida *</label><select class="field-control" id="movementOutMode"><option value="units">Unidades completas</option><option value="pieces">Piezas sueltas</option></select><p class="field-hint">Las piezas se descuentan de los paquetes existentes en el orden mostrado; un paquete vacío deja de contar como unidad.</p></div>
+        <div class="form-field"><label for="movementQuantity" id="movementQuantityLabel">Cantidad de rollos *</label><input class="field-control" id="movementQuantity" type="number" min="0" max="1000000000" step="1" required placeholder="Ej. 3"></div>
+        <div class="form-field full" id="movementPiecesPerUnitField"><label for="movementPiecesPerUnit" id="movementPiecesPerUnitLabel">Piezas de cada rollo *</label><input class="field-control" id="movementPiecesPerUnit" type="text" inputmode="numeric" required placeholder="Ej. 12, 8, 24"><p class="field-hint">Escribe una cantidad de piezas por cada unidad que mueves, separada por comas.</p></div>
         <div class="form-field full" id="movementRollMetersField"><label for="movementRollMeters" id="movementRollMetersLabel">Metraje de los rollos entrantes (m) *</label><input class="field-control" id="movementRollMeters" type="text" inputmode="decimal" required placeholder="Ej. 50, 45.5, 38"><p class="field-hint">Escribe un metraje por rollo, separado por comas.</p></div>
+        <div class="form-field full"><label for="movementPassword">Contraseña para confirmar el movimiento *</label><input class="field-control" id="movementPassword" type="password" maxlength="128" autocomplete="current-password" placeholder="Ingresa la contraseña de seguridad"><p class="field-hint" id="movementPasswordHint">La contraseña se solicitará al confirmar el movimiento.</p></div>
         <div class="form-field full"><label for="movementNote">Nota (opcional)</label><input class="field-control" id="movementNote" maxlength="80" placeholder="Ej. Orden de compra #123"></div>
       </div>
       <div class="form-error" id="movementError" role="alert"></div>
@@ -405,6 +407,11 @@
         return Array.from({ length: movement.quantity }, function () { return 1; });
       }
 
+      function supportsLoosePieceMoves(product) {
+        const unit = productUnit(product);
+        return unit !== "rollos" && unit !== "metros" && unit !== "piezas" && unit !== "kilos";
+      }
+
       function getSelectedProductUnit() {
         return $("#productUnit").value === "otra" ? $("#customUnit").value.trim() : $("#productUnit").value;
       }
@@ -453,10 +460,37 @@
       function updateMovementUnitFields(product) {
         const isRoll = productUnit(product) === "rollos";
         const unit = productUnit(product);
-        $("#movementQuantityLabel").textContent = "Cantidad de " + unit + " *";
-        $("#movementPiecesPerUnitLabel").textContent = "Piezas de cada " + unitItemLabel(unit) + " *";
-        $("#movementRollMetersField").hidden = !isRoll;
-        $("#movementRollMeters").required = isRoll;
+        const quantity = Number($("#movementQuantity").value);
+        const hasUnits = Number.isSafeInteger(quantity) && quantity > 0;
+        const isOut = $("#movementType").value === "out";
+        const canMoveLoosePieces = isOut && supportsLoosePieceMoves(product);
+        if (!canMoveLoosePieces) $("#movementOutMode").value = "units";
+        const isLoosePieces = canMoveLoosePieces && $("#movementOutMode").value === "pieces";
+        $("#movementOutModeField").hidden = !canMoveLoosePieces;
+        $("#movementQuantityLabel").textContent = isLoosePieces ? "Cantidad de piezas a retirar *" : "Cantidad de " + unit + " *";
+        $("#movementPiecesPerUnitField").hidden = isLoosePieces;
+        $("#movementPiecesPerUnitLabel").textContent = "Piezas de cada " + unitItemLabel(unit) + (hasUnits && !isLoosePieces ? " *" : "");
+        $("#movementPiecesPerUnit").required = hasUnits && !isLoosePieces;
+        $("#movementRollMetersField").hidden = !isRoll || isLoosePieces;
+        $("#movementRollMeters").required = isRoll && hasUnits && !isLoosePieces;
+        $("#movementRollMetersLabel").textContent = "Metraje de los rollos " + (isOut ? "retirados" : "entrantes") +
+          " (m)" + (isRoll && hasUnits && !isLoosePieces ? " *" : "");
+      }
+
+      function updateMovementPasswordField() {
+        const passwordInput = $("#movementPassword");
+        try {
+          const configured = readSecuritySettings(SECURITY_KEY) !== null;
+          passwordInput.required = configured;
+          passwordInput.minLength = configured ? 8 : 0;
+          $("#movementPasswordHint").textContent = configured
+            ? "Ingresa la clave general de seguridad para autorizar este movimiento."
+            : "Configura la clave de seguridad al confirmar el primer movimiento.";
+        } catch (error) {
+          passwordInput.required = true;
+          passwordInput.minLength = 8;
+          showFormError($("#movementError"), "No se pudo leer la configuración de seguridad. " + error.message);
+        }
       }
 
       function render() {
@@ -535,15 +569,17 @@
           const productPresentation = movement.productPresentation || movement.productSku ||
             (product && (product.presentation || product.sku)) || "";
           const movementUnit = movement.unit || (product ? productUnit(product) : "unid.");
-          const movementPieces = getMovementPieces(movement);
+          const movementPieces = movement.movementMode === "loose-pieces" ? [] : getMovementPieces(movement);
           const piecesInMovement = movementPieces.reduce(function (total, count) { return total + count; }, 0);
-          const movementDetails = [
-            piecesInMovement.toLocaleString("es") + " piezas · por " + unitItemLabel(movementUnit) + ": " +
-              (movementPieces.join(", ") || "sin unidades"),
-            Array.isArray(movement.rollMeters) && movement.rollMeters.length
-              ? movement.rollMeters.map(function (meters) { return formatMeters(meters) + " m"; }).join(" · ")
-              : ""
-          ].filter(Boolean).join(" · ");
+          const movementDetails = movement.movementMode === "loose-pieces"
+            ? Number(movement.quantity).toLocaleString("es") + " piezas sueltas descontadas de paquetes"
+            : [
+              piecesInMovement.toLocaleString("es") + " piezas · por " + unitItemLabel(movementUnit) + ": " +
+                (movementPieces.join(", ") || "sin unidades"),
+              Array.isArray(movement.rollMeters) && movement.rollMeters.length
+                ? movement.rollMeters.map(function (meters) { return formatMeters(meters) + " m"; }).join(" · ")
+                : ""
+            ].filter(Boolean).join(" · ");
           return '<tr>' +
             '<td>' + escapeHtml(dateLabel) + '</td>' +
             '<td><div class="product-name">' + escapeHtml(productName) + '</div>' +
@@ -634,6 +670,18 @@
           throw new Error("La configuración de la clave no es válida.");
         }
         return settings;
+      }
+
+      async function verifySecurityKey(key, storageKey) {
+        const settings = readSecuritySettings(storageKey || SECURITY_KEY);
+        if (!settings) return false;
+        const salt = new Uint8Array(settings.salt.match(/.{2}/g).map(function (byte) { return parseInt(byte, 16); }));
+        const actual = bytesToHex(await deriveSecurityHash(key, salt));
+        let difference = actual.length ^ settings.hash.length;
+        for (let index = 0; index < Math.max(actual.length, settings.hash.length); index += 1) {
+          difference |= (actual.charCodeAt(index) || 0) ^ (settings.hash.charCodeAt(index) || 0);
+        }
+        return difference === 0;
       }
 
       function requestProtectedAction(actionLabel, callback, storageKey) {
@@ -788,37 +836,58 @@
           $("#movementError").classList.remove("visible");
           $("#movementProductId").value = product.id;
           updateMovementUnitFields(product);
+          updateMovementPasswordField();
           const unit = productUnit(product);
           const inventory = unit === "rollos" ? getRollInventory(product) : null;
           $("#movementProductName").textContent = product.name + " · " + product.quantity.toLocaleString("es") +
             " " + unit + " · " + totalPieces(product).toLocaleString("es") + " piezas" +
             (inventory ? " · " + formatMeters(inventory.totalMeters) + " m" : "") + " disponibles";
-          $("#movementRollMetersLabel").textContent = $("#movementType").value === "out"
-            ? "Metraje de los rollos retirados (m) *"
-            : "Metraje de los rollos entrantes (m) *";
           $("#movementDialog").showModal();
           $("#movementQuantity").focus();
         }
       });
 
-      $("#movementForm").addEventListener("submit", function (event) {
+      $("#movementForm").addEventListener("submit", async function (event) {
         event.preventDefault();
-        if ($("#movementType").value === "out") {
-          requestProtectedAction("registrar una salida de inventario", saveMovement);
+        const errorBox = $("#movementError");
+        errorBox.classList.remove("visible");
+        let settings;
+        try {
+          settings = readSecuritySettings(SECURITY_KEY);
+        } catch (error) {
+          return showFormError(errorBox, "No se pudo leer la configuración de seguridad. " + error.message);
+        }
+        if (!settings) {
+          requestProtectedAction("registrar un movimiento de inventario", saveMovement);
           return;
         }
+        const key = $("#movementPassword").value;
+        if (key.length < 8) return showFormError(errorBox, "Ingresa la contraseña de seguridad.");
+        try {
+          if (!await verifySecurityKey(key, SECURITY_KEY)) {
+            return showFormError(errorBox, "Contraseña incorrecta. Inténtalo de nuevo.");
+          }
+        } catch (error) {
+          return showFormError(errorBox, "No se pudo validar la contraseña. " + error.message);
+        }
         saveMovement();
+      });
+
+      $("#movementQuantity").addEventListener("input", function () {
+        const product = products.find(function (item) { return item.id === $("#movementProductId").value; });
+        if (product) updateMovementUnitFields(product);
       });
 
       $("#movementType").addEventListener("change", function () {
         const isOut = $("#movementType").value === "out";
         const product = products.find(function (item) { return item.id === $("#movementProductId").value; });
-        if (product && productUnit(product) === "rollos") {
-          $("#movementRollMetersLabel").textContent = isOut
-            ? "Metraje de los rollos retirados (m) *"
-            : "Metraje de los rollos entrantes (m) *";
-        }
+        if (product) updateMovementUnitFields(product);
         $("#movementRollMeters").placeholder = isOut ? "Ej. 50, 45.5" : "Ej. 50, 45.5, 38";
+      });
+
+      $("#movementOutMode").addEventListener("change", function () {
+        const product = products.find(function (item) { return item.id === $("#movementProductId").value; });
+        if (product) updateMovementUnitFields(product);
       });
 
       function saveMovement() {
@@ -829,31 +898,50 @@
         const type = $("#movementType").value;
         const unit = product ? productUnit(product) : "";
         const isRoll = unit === "rollos";
-        const rollMeters = isRoll ? parseRollMeters($("#movementRollMeters").value) : [];
-        const movedUnitPieces = parsePiecesPerUnit($("#movementPiecesPerUnit").value);
         if (!product) return showFormError(errorBox, "No se encontró el producto seleccionado.");
-        if (!Number.isSafeInteger(quantity) || quantity <= 0) return showFormError(errorBox, "La cantidad debe ser un número entero mayor que cero.");
-        if (movedUnitPieces.length !== quantity) return showFormError(errorBox, "Escribe la cantidad de piezas por cada unidad que mueves.");
-        if (movedUnitPieces.some(function (count) { return !Number.isSafeInteger(count) || count <= 0; })) {
+        if (!Number.isSafeInteger(quantity) || quantity < 0) return showFormError(errorBox, "La cantidad debe ser un número entero igual o mayor que cero.");
+        const loosePieceMove = type === "out" && supportsLoosePieceMoves(product) && $("#movementOutMode").value === "pieces";
+        const movementUnit = loosePieceMove ? "piezas" : unit;
+        const rollMeters = isRoll && !loosePieceMove ? parseRollMeters($("#movementRollMeters").value) : [];
+        const movedUnitPieces = loosePieceMove ? [] : parsePiecesPerUnit($("#movementPiecesPerUnit").value);
+        if (!loosePieceMove && movedUnitPieces.length !== quantity) {
+          return showFormError(errorBox, "Escribe la cantidad de piezas por cada unidad que mueves.");
+        }
+        if (!loosePieceMove && movedUnitPieces.some(function (count) { return !Number.isSafeInteger(count) || count <= 0; })) {
           return showFormError(errorBox, "Cada unidad debe contener un número entero de piezas mayor que cero.");
         }
-        if (isRoll && rollMeters.length !== quantity) return showFormError(errorBox, "Escribe " + quantity + " metrajes, uno por cada rollo.");
-        if (isRoll && rollMeters.some(function (meters) { return !Number.isFinite(meters) || meters <= 0; })) {
+        if (isRoll && !loosePieceMove && rollMeters.length !== quantity) return showFormError(errorBox, "Escribe " + quantity + " metrajes, uno por cada rollo.");
+        if (isRoll && !loosePieceMove && rollMeters.some(function (meters) { return !Number.isFinite(meters) || meters <= 0; })) {
           return showFormError(errorBox, "El metraje de cada rollo debe ser mayor que cero.");
         }
-        if (type === "out" && quantity > product.quantity) {
+        if (type === "out" && !loosePieceMove && quantity > product.quantity) {
           return showFormError(errorBox, "No hay suficientes " + unit + ". Disponible: " + product.quantity.toLocaleString("es") + ".");
         }
-        const movedPieces = movedUnitPieces.reduce(function (total, count) { return total + count; }, 0);
+        let currentUnitPieces = getPiecesPerUnit(product).slice();
+        const availablePieces = currentUnitPieces.reduce(function (total, count) { return total + count; }, 0);
+        if (loosePieceMove && quantity > availablePieces) {
+          return showFormError(errorBox, "No hay suficientes piezas sueltas en las unidades disponibles. Total: " + availablePieces.toLocaleString("es") + ".");
+        }
+        const movedPieces = loosePieceMove
+          ? quantity
+          : movedUnitPieces.reduce(function (total, count) { return total + count; }, 0);
         if (!Number.isSafeInteger(movedPieces)) {
           return showFormError(errorBox, "El total de piezas del movimiento excede el límite permitido.");
         }
 
         let currentRollMeters = [];
-        let currentUnitPieces = getPiecesPerUnit(product).slice();
-        let updatedQuantity = product.quantity + (type === "in" ? quantity : -quantity);
+        let updatedQuantity = product.quantity + (type === "in" ? quantity : (loosePieceMove ? 0 : -quantity));
         if (type === "in") {
           currentUnitPieces = currentUnitPieces.concat(movedUnitPieces);
+        } else if (loosePieceMove) {
+          let piecesToRemove = quantity;
+          for (let index = 0; index < currentUnitPieces.length && piecesToRemove > 0; index += 1) {
+            const removed = Math.min(currentUnitPieces[index], piecesToRemove);
+            currentUnitPieces[index] -= removed;
+            piecesToRemove -= removed;
+          }
+          currentUnitPieces = currentUnitPieces.filter(function (count) { return count > 0; });
+          updatedQuantity = currentUnitPieces.length;
         } else {
           movedUnitPieces.forEach(function (count) {
             const matchingIndex = currentUnitPieces.indexOf(count);
@@ -891,10 +979,12 @@
           productId: product.id,
           productName: product.name,
           productPresentation: product.presentation || product.sku || "",
-          unit: unit,
+          unit: movementUnit,
+          productUnit: unit,
           type: type,
           quantity: quantity,
-          piecesPerUnit: movedUnitPieces,
+          movementMode: loosePieceMove ? "loose-pieces" : "units",
+          piecesPerUnit: loosePieceMove ? null : movedUnitPieces,
           rollMeters: rollMeters,
           note: $("#movementNote").value.trim(),
           date: new Date().toISOString()
@@ -910,8 +1000,10 @@
         }
         $("#movementDialog").close();
         render();
-        showToast((type === "in" ? "Entrada" : "Salida") + " registrada: " + quantity.toLocaleString("es") +
-          " " + unit + " · " + movedPieces.toLocaleString("es") + " piezas" +
+        showToast(loosePieceMove
+          ? "Salida registrada: " + quantity.toLocaleString("es") + " piezas sueltas."
+          : (type === "in" ? "Entrada" : "Salida") + " registrada: " + quantity.toLocaleString("es") +
+            " " + movementUnit + " · " + movedPieces.toLocaleString("es") + " piezas" +
           (isRoll ? " (" + rollMeters.map(formatMeters).join(", ") + " m)" : "") + ".");
       }
 
