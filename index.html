@@ -274,12 +274,8 @@
     <form class="dialog-form" id="productForm">
       <input type="hidden" id="editingId">
       <div class="form-grid">
-        <div class="form-field full"><label for="productName">Nombre del producto *</label><input class="field-control" id="productName" name="name" maxlength="80" required placeholder="Ej. Guantes de seguridad"></div>
-        <div class="form-field"><label for="productPresentation">Descripción / ancho *</label><input class="field-control" id="productPresentation" name="presentation" maxlength="50" required placeholder="Ej. Vinil 1.52 m · Blanco brillante"></div>
-        <div class="form-field"><label for="productCategory">Tipo de material *</label><select class="field-control" id="productCategory" name="category" required>
-          <option value="Tela">Tela</option><option value="Vinilo">Vinilo</option><option value="Forro">Forro</option>
-          <option value="Lona">Lona</option><option value="Adhesivo">Adhesivo</option><option value="Otro">Otro</option>
-        </select></div>
+        <div class="form-field"><label for="productPresentation">Descripción / color *</label><input class="field-control" id="productPresentation" name="presentation" maxlength="50" required placeholder="Ej. Vinil 1.52 m · Blanco brillante"></div>
+        <div class="form-field"><label for="productName">Nombre del producto *</label><input class="field-control" id="productName" name="name" maxlength="80" required placeholder="Ej. Guantes de seguridad"></div>
         <div class="form-field"><label for="productUnit">Unidad de medida *</label><select class="field-control" id="productUnit" name="unit" required>
           <option value="rollos">Rollos (con metraje)</option><option value="metros">Metros</option><option value="piezas">Piezas</option>
           <option value="cajas">Cajas</option><option value="bolsas">Bolsas</option><option value="madejas">Madejas</option>
@@ -532,7 +528,7 @@
         const filter = $("#stockFilter").value;
         const filtered = products.filter(function (product) {
           const inventory = productUnit(product) === "rollos" ? getRollInventory(product) : null;
-          const matchesQuery = [product.name, product.presentation || product.sku || "", product.location, product.category,
+          const matchesQuery = [product.name, product.presentation || product.sku || "", product.location, product.category || "",
             productUnit(product), inventory ? inventory.rollMeters.join(", ") : ""]
             .some(function (value) { return value.toLocaleLowerCase("es").includes(query); });
           const status = productStatus(product);
@@ -567,7 +563,7 @@
           ].filter(Boolean).join(" · ");
           const initials = product.name.trim().split(/\s+/).slice(0, 2).map(function (word) { return word[0]; }).join("").toLocaleUpperCase("es");
           return '<tr>' +
-            '<td><div class="product-cell"><div class="product-avatar" aria-hidden="true">' + escapeHtml(initials) + '</div><div><div class="product-name">' + escapeHtml(product.name) + '</div><div class="product-category">' + escapeHtml(product.category) + '</div></div></div></td>' +
+            '<td><div class="product-cell"><div class="product-avatar" aria-hidden="true">' + escapeHtml(initials) + '</div><div><div class="product-name">' + escapeHtml(product.name) + '</div>' + (product.category ? '<div class="product-category">' + escapeHtml(product.category) + '</div>' : '') + '</div></div></td>' +
             '<td><span class="product-presentation">' + escapeHtml(product.presentation || product.sku || "Sin especificar") + '</span></td>' +
             '<td>' + escapeHtml(product.location) + '</td>' +
             '<td><span class="stock-number">' + product.quantity.toLocaleString("es") + '</span><span class="stock-unit">' + escapeHtml(unit) + '</span><div class="product-category">' + escapeHtml(quantityDetails) + '</div></td>' +
@@ -641,7 +637,7 @@
           const purchasePrice = Number.isFinite(price) && price >= 0 ? price : 0;
           const value = product.quantity * purchasePrice;
           return '<tr>' +
-            '<td><div class="product-name">' + escapeHtml(product.name) + '</div><div class="product-category">' + escapeHtml(product.category) + '</div></td>' +
+            '<td><div class="product-name">' + escapeHtml(product.name) + '</div>' + (product.category ? '<div class="product-category">' + escapeHtml(product.category) + '</div>' : '') + '</td>' +
             '<td><span class="stock-number">' + product.quantity.toLocaleString("es") + '</span><span class="stock-unit">' + escapeHtml(productUnit(product)) + '</span></td>' +
             '<td>' + formatMoney(purchasePrice) + '</td>' +
             '<td><strong>' + formatMoney(value) + '</strong></td>' +
@@ -698,14 +694,6 @@
         if (product) {
           $("#productName").value = product.name;
           $("#productPresentation").value = product.presentation || product.sku || "";
-          const categorySelect = $("#productCategory");
-          categorySelect.querySelectorAll("option[data-legacy-category]").forEach(function (option) { option.remove(); });
-          if (!Array.from(categorySelect.options).some(function (option) { return option.value === product.category; })) {
-            const legacyCategory = new Option("Tipo actual (" + product.category + ")", product.category);
-            legacyCategory.dataset.legacyCategory = "true";
-            categorySelect.add(legacyCategory);
-          }
-          $("#productCategory").value = product.category;
           const unit = productUnit(product);
           if (Array.from($("#productUnit").options).some(function (option) { return option.value === unit; })) {
             $("#productUnit").value = unit;
@@ -740,7 +728,7 @@
               Number.isSafeInteger(product.piecesPerUnit.reduce(function (total, count) { return total + count; }, 0))));
           return product && typeof product.id === "string" && typeof product.name === "string" &&
             (typeof product.presentation === "string" || typeof product.sku === "string") &&
-            typeof product.category === "string" && typeof product.location === "string" &&
+            (product.category === undefined || typeof product.category === "string") && typeof product.location === "string" &&
             Number.isSafeInteger(product.quantity) && product.quantity >= 0 &&
             Number.isSafeInteger(product.minimum) && product.minimum >= 0 && validPiecesPerUnit;
         });
@@ -891,7 +879,6 @@
         const editingId = $("#editingId").value;
         const name = $("#productName").value.trim();
         const presentation = $("#productPresentation").value.trim();
-        const category = $("#productCategory").value.trim();
         const unit = getSelectedProductUnit();
         const location = $("#productLocation").value.trim();
         const quantity = Number($("#productQuantity").value);
@@ -901,7 +888,7 @@
         const rollMeters = unit === "rollos" ? parseRollMeters($("#rollMeters").value) : [];
         const existing = products.find(function (product) { return product.id === editingId; });
 
-        if (!name || !presentation || !category || !location) return showFormError(errorBox, "Completa todos los campos obligatorios.");
+        if (!name || !presentation || !location) return showFormError(errorBox, "Completa todos los campos obligatorios.");
         if (!unit) return showFormError(errorBox, "Selecciona o escribe una unidad de medida.");
         if (perUnitPieces.length !== quantity) {
           return showFormError(errorBox, "Escribe un número de piezas por cada unidad en existencia.");
@@ -929,7 +916,7 @@
           id: existing ? existing.id : (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)),
           name: name,
           presentation: presentation,
-          category: category,
+          category: existing ? (existing.category || "") : "",
           unit: unit,
           location: location,
           quantity: quantity,
