@@ -284,7 +284,7 @@
         </select></div>
         <div class="form-field" id="customUnitField" hidden><label for="customUnit">Especifica la unidad *</label><input class="field-control" id="customUnit" maxlength="24" placeholder="Ej. conos"></div>
         <div class="form-field"><label for="productQuantity" id="productQuantityLabel">Cantidad de rollos *</label><input class="field-control" id="productQuantity" name="quantity" type="number" min="0" max="1000000000" step="1" required value="0"><p class="field-hint" id="productQuantityHint">Indica cuántos rollos tienes.</p></div>
-        <div class="form-field full" id="rollMetersField"><label for="rollMeters">Metraje de cada rollo *</label><input class="field-control" id="rollMeters" type="text" inputmode="decimal" required placeholder="Ej. 50, 45.5, 38"><p class="field-hint">Escribe un metraje por cada rollo, separado por comas.</p></div>
+        <div class="form-field full" id="rollMetersField"><label for="rollMeters">Cantidad de material por rollo (metros) *</label><input class="field-control" id="rollMeters" type="text" inputmode="decimal" required placeholder="Ej. 20, 45.5, 50"><p class="field-hint">Ingresa los metros de cada rollo por separado, en el mismo orden y separados por comas.</p></div>
         <div class="form-field"><label for="productPurchasePrice">Precio de compra por unidad *</label><input class="field-control" id="productPurchasePrice" name="purchasePrice" type="number" min="0" max="100000000000" step="0.01" required value="0"><p class="field-hint">Se usa para calcular la cantidad invertida.</p></div>
         <div class="form-field"><label for="productMinimum" id="productMinimumLabel">Stock mínimo (rollos) *</label><input class="field-control" id="productMinimum" name="minimum" type="number" min="0" max="1000000000" step="1" required value="2"><p class="field-hint" id="productMinimumHint">Se marcará como bajo al llegar a este número de rollos.</p></div>
         <div class="form-field full"><label for="productLocation">Ubicación *</label><input class="field-control" id="productLocation" name="location" maxlength="40" required placeholder="Ej. Pasillo A · Estante 2"></div>
@@ -462,7 +462,9 @@
         $("#rollMetersField").hidden = !hasRolls;
         $("#rollMeters").required = hasRolls;
         $("#productQuantityLabel").textContent = "Cantidad de " + unit + " *";
-        $("#productQuantityHint").textContent = "Indica cuántos " + unit + " tienes.";
+        $("#productQuantityHint").textContent = isRoll
+          ? "Indica cuántos rollos tienes; después captura el metraje de cada uno."
+          : "Indica cuántos " + unit + " tienes.";
         $("#productMinimumLabel").textContent = "Stock mínimo (" + unit + ") *";
         $("#productMinimumHint").textContent = "Se marcará como bajo al llegar a este número de " + unit + ".";
       }
