@@ -51,6 +51,9 @@
     .eyebrow { margin: 0 0 8px; color: var(--green); font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
     h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); letter-spacing: -.045em; line-height: 1.12; }
     .intro-copy { margin: 9px 0 0; color: var(--muted); font-size: 14px; }
+    .system-menu { display: flex; gap: 8px; margin: -8px 0 20px; overflow-x: auto; }
+    .menu-button { min-height: 38px; border: 1px solid var(--line); border-radius: 9px; background: white; color: #647168; padding: 0 14px; font-size: 12px; font-weight: 750; white-space: nowrap; }
+    .menu-button.active { border-color: var(--green); background: var(--green-soft); color: var(--green-dark); }
     .button { display: inline-flex; min-height: 42px; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; border-radius: 10px; padding: 0 15px; font-weight: 700; font-size: 13px; transition: background .15s, border-color .15s, transform .15s; }
     .button:active { transform: translateY(1px); }
     .button-primary { background: var(--green); color: white; }
@@ -61,7 +64,7 @@
     .button-quiet:hover { border-color: #b9c9bd; color: var(--green-dark); }
     .button-danger { color: var(--red); }
     .plus { font-size: 18px; font-weight: 400; line-height: 0; }
-    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 22px; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 22px; }
     .stat-card { display: flex; align-items: flex-start; justify-content: space-between; min-height: 116px; padding: 19px 21px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); box-shadow: 0 3px 12px rgba(34, 52, 40, .025); }
     .stat-label { color: var(--muted); font-size: 12px; font-weight: 650; }
     .stat-value { margin-top: 9px; font-size: 29px; font-weight: 760; letter-spacing: -.04em; }
@@ -134,7 +137,7 @@
     @media (max-width: 760px) {
       .shell { padding: 23px 18px 38px; }
       .topbar { margin-bottom: 28px; }
-      .stats { gap: 10px; }
+      .stats { grid-template-columns: repeat(2, 1fr); gap: 10px; }
       .stat-card { min-height: 105px; padding: 15px; }
       .stat-value { font-size: 25px; }
       th, td { padding: 0 13px; }
@@ -216,7 +219,14 @@
       <button class="button button-primary" id="addProductButton" type="button"><span class="plus" aria-hidden="true">+</span> Agregar producto</button>
     </section>
 
-    <section class="stats" aria-label="Resumen del inventario">
+    <nav class="system-menu" aria-label="Apartados del inventario">
+      <button class="menu-button active" type="button" data-view="overview">Resumen</button>
+      <button class="menu-button" type="button" data-view="entries">Entradas</button>
+      <button class="menu-button" type="button" data-view="exits">Salidas</button>
+      <button class="menu-button" type="button" data-view="investment">Cantidad invertida</button>
+    </nav>
+
+    <section class="stats" id="overviewStats" aria-label="Resumen del inventario">
       <article class="stat-card">
         <div><div class="stat-label">Productos registrados</div><div class="stat-value" id="productCount">0</div><div class="stat-note">Referencias únicas</div></div>
         <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12v9"/></svg></div>
@@ -229,9 +239,26 @@
         <div><div class="stat-label">Requieren atención</div><div class="stat-value" id="lowCount">0</div><div class="stat-note">En mínimo o sin existencias</div></div>
         <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg></div>
       </article>
+      <article class="stat-card">
+        <div><div class="stat-label">Cantidad invertida</div><div class="stat-value" id="investedCount">$0</div><div class="stat-note">Valor actual según precio de compra</div></div>
+        <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M15 9.5c0-1.1-1.3-2-3-2s-3 .9-3 2 1.3 2 3 2 3 .9 3 2-1.3 2-3 2-3-.9-3-2"/></svg></div>
+      </article>
     </section>
 
-    <section class="panel" aria-labelledby="inventoryTitle">
+    <section class="panel" id="investmentView" hidden aria-labelledby="investmentTitle">
+      <div class="panel-head">
+        <div><h2 class="panel-title" id="investmentTitle">Cantidad invertida</h2><p class="panel-subtitle">Valor estimado del inventario actual según el precio de compra.</p></div>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Producto</th><th>Existencias</th><th>Precio de compra</th><th>Valor invertido</th></tr></thead>
+          <tbody id="investmentRows"></tbody>
+        </table>
+      </div>
+      <div class="panel-foot"><span id="investmentCount">0 productos</span><span id="investmentTotal">$0 en inventario</span></div>
+    </section>
+
+    <section class="panel" id="inventoryView" aria-labelledby="inventoryTitle">
       <div class="panel-head">
         <div><h2 class="panel-title" id="inventoryTitle">Productos</h2><p class="panel-subtitle">Consulta y administra las existencias de tu bodega.</p></div>
       </div>
@@ -258,7 +285,7 @@
       </div>
       <div class="panel-foot"><span id="resultsLabel">0 productos</span><span>Los cambios se guardan en este navegador.</span></div>
     </section>
-    <section class="panel history-panel" aria-labelledby="movementHistoryTitle">
+    <section class="panel history-panel" id="movementView" aria-labelledby="movementHistoryTitle">
       <div class="panel-head">
         <div><h2 class="panel-title" id="movementHistoryTitle">Historial de movimientos</h2><p class="panel-subtitle">Entradas y salidas registradas, de la más reciente a la más antigua.</p></div>
       </div>
@@ -302,6 +329,7 @@
         <div class="form-field"><label for="piecesPerUnit" id="piecesPerUnitLabel">Piezas por rollo *</label><input class="field-control" id="piecesPerUnit" type="text" inputmode="numeric" placeholder="Ej. 12, 8, 24"><p class="field-hint" id="piecesPerUnitHint">Escribe una cantidad por cada unidad, separada por comas.</p></div>
         <div class="form-field" id="rollMetersField"><label for="rollMeters">Metraje de cada rollo *</label><input class="field-control" id="rollMeters" type="text" inputmode="decimal" required placeholder="Ej. 50, 45.5, 38"><p class="field-hint">Escribe un número por rollo separado por comas.</p></div>
         <div class="form-field"><label for="productMinimum" id="productMinimumLabel">Stock mínimo (rollos) *</label><input class="field-control" id="productMinimum" name="minimum" type="number" min="0" max="1000000000" step="1" required value="2"><p class="field-hint" id="productMinimumHint">Se marcará como bajo al llegar a este número de rollos.</p></div>
+        <div class="form-field"><label for="productPurchasePrice">Precio de compra por unidad *</label><input class="field-control" id="productPurchasePrice" name="purchasePrice" type="number" min="0" max="100000000000" step="0.01" required value="0"><p class="field-hint">Se usa para calcular la cantidad invertida.</p></div>
         <div class="form-field full"><label for="productLocation">Ubicación *</label><input class="field-control" id="productLocation" name="location" maxlength="40" required placeholder="Ej. Pasillo A · Estante 2"></div>
       </div>
       <p class="security-note" id="productSecurityNote">Al guardar este producto se solicitará la clave de seguridad para confirmar el movimiento.</p>
@@ -370,6 +398,7 @@
       let pendingProtectedAction = null;
       let configuringSecurityKey = false;
       let activeSecurityKey = SECURITY_KEY;
+      let activeView = "overview";
 
       function escapeHtml(value) {
         return String(value).replace(/[&<>"']/g, function (character) {
@@ -593,6 +622,10 @@
         return Number(meters).toLocaleString("es", { minimumFractionDigits: Number(meters) % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 });
       }
 
+      function formatMoney(amount) {
+        return new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(Number(amount) || 0);
+      }
+
       function getRollInventory(product) {
         const rollMeters = getRollMeters(product);
         const totalMeters = rollMeters.reduce(function (sum, meters) { return sum + (Number.isFinite(meters) ? meters : 0); }, 0);
@@ -654,6 +687,12 @@
         $("#productCount").textContent = products.length.toLocaleString("es");
         $("#stockedProductCount").textContent = products.filter(function (product) { return product.quantity > 0; }).length.toLocaleString("es");
         $("#lowCount").textContent = products.filter(function (product) { return product.quantity <= product.minimum; }).length.toLocaleString("es");
+        const investedTotal = products.reduce(function (total, product) {
+          const price = Number(product.purchasePrice);
+          return total + (Number.isFinite(price) && price > 0 ? product.quantity * price : 0);
+        }, 0);
+        $("#investedCount").textContent = formatMoney(investedTotal);
+        renderInvestment();
         $("#resultsLabel").textContent = filtered.length.toLocaleString("es") + (filtered.length === 1 ? " producto" : " productos");
         $("#productRows").innerHTML = filtered.map(function (product) {
           const status = productStatus(product);
@@ -689,8 +728,11 @@
         renderMovementHistory();
       }
 
-      function renderMovementHistory() {
-        const sortedMovements = movements.slice().sort(function (first, second) {
+      function renderMovementHistory(filterType) {
+        const movementFilter = filterType || "all";
+        const sortedMovements = movements.filter(function (movement) {
+          return movementFilter === "all" || movement.type === movementFilter;
+        }).sort(function (first, second) {
           const firstTime = Date.parse(first.date);
           const secondTime = Date.parse(second.date);
           return (Number.isFinite(secondTime) ? secondTime : 0) - (Number.isFinite(firstTime) ? firstTime : 0);
@@ -734,6 +776,56 @@
         }).join("");
       }
 
+      function renderInvestment() {
+        const rows = products.map(function (product) {
+          const price = Number(product.purchasePrice);
+          const purchasePrice = Number.isFinite(price) && price >= 0 ? price : 0;
+          const value = product.quantity * purchasePrice;
+          return '<tr>' +
+            '<td><div class="product-name">' + escapeHtml(product.name) + '</div><div class="product-category">' + escapeHtml(product.category) + '</div></td>' +
+            '<td><span class="stock-number">' + product.quantity.toLocaleString("es") + '</span><span class="stock-unit">' + escapeHtml(productUnit(product)) + '</span></td>' +
+            '<td>' + formatMoney(purchasePrice) + '</td>' +
+            '<td><strong>' + formatMoney(value) + '</strong></td>' +
+            '</tr>';
+        }).join("");
+        $("#investmentRows").innerHTML = rows;
+        $("#investmentCount").textContent = products.length.toLocaleString("es") +
+          (products.length === 1 ? " producto" : " productos");
+        const total = products.reduce(function (sum, product) {
+          const price = Number(product.purchasePrice);
+          return sum + (Number.isFinite(price) && price >= 0 ? product.quantity * price : 0);
+        }, 0);
+        $("#investmentTotal").textContent = formatMoney(total) + " en inventario";
+      }
+
+      function switchView(view) {
+        activeView = view;
+        document.querySelectorAll("[data-view]").forEach(function (button) {
+          button.classList.toggle("active", button.dataset.view === view);
+        });
+        const overview = view === "overview";
+        const entries = view === "entries";
+        const exits = view === "exits";
+        const investment = view === "investment";
+        $("#overviewStats").hidden = !overview && !entries && !exits;
+        $("#inventoryView").hidden = !overview;
+        $("#investmentView").hidden = !investment;
+        $("#movementView").hidden = !entries && !exits;
+        if (entries) {
+          $("#movementHistoryTitle").textContent = "Entradas";
+          $("#movementHistoryTitle").nextElementSibling.textContent = "Entradas de inventario registradas.";
+          renderMovementHistory("in");
+        } else if (exits) {
+          $("#movementHistoryTitle").textContent = "Salidas";
+          $("#movementHistoryTitle").nextElementSibling.textContent = "Salidas de inventario registradas.";
+          renderMovementHistory("out");
+        } else {
+          $("#movementHistoryTitle").textContent = "Historial de movimientos";
+          $("#movementHistoryTitle").nextElementSibling.textContent = "Entradas y salidas registradas, de la más reciente a la más antigua.";
+          renderMovementHistory("all");
+        }
+      }
+
       function openProductDialog(product) {
         $("#productForm").reset();
         $("#productError").classList.remove("visible");
@@ -767,6 +859,7 @@
           $("#rollMeters").value = unit === "rollos" ? getRollMeters(product).join(", ") : "";
           $("#productMinimum").value = product.minimum;
           $("#productLocation").value = product.location;
+          $("#productPurchasePrice").value = Number.isFinite(Number(product.purchasePrice)) ? Number(product.purchasePrice) : 0;
         }
         updateProductUnitFields();
         $("#productDialog").showModal();
@@ -892,6 +985,9 @@
       $("#addProductButton").addEventListener("click", function () { openProductDialog(null); });
       $("#emptyAddButton").addEventListener("click", function () { openProductDialog(null); });
       $("#exportBackupButton").addEventListener("click", downloadLocalBackup);
+      document.querySelectorAll("[data-view]").forEach(function (button) {
+        button.addEventListener("click", function () { switchView(button.dataset.view); });
+      });
       $("#logoutButton").addEventListener("click", function () {
         sessionStorage.removeItem(LOGIN_SESSION_KEY);
         setAuthMode(false);
@@ -948,6 +1044,7 @@
         const quantity = Number($("#productQuantity").value);
         const perUnitPieces = parsePiecesPerUnit($("#piecesPerUnit").value);
         const minimum = Number($("#productMinimum").value);
+        const purchasePrice = Number($("#productPurchasePrice").value);
         const rollMeters = unit === "rollos" ? parseRollMeters($("#rollMeters").value) : [];
         const existing = products.find(function (product) { return product.id === editingId; });
 
@@ -961,6 +1058,9 @@
         }
         if (!Number.isSafeInteger(quantity) || quantity < 0 || !Number.isSafeInteger(minimum) || minimum < 0) {
           return showFormError(errorBox, "La cantidad y el stock mínimo deben ser números enteros iguales o mayores que cero.");
+        }
+        if (!Number.isFinite(purchasePrice) || purchasePrice < 0) {
+          return showFormError(errorBox, "El precio de compra debe ser un número igual o mayor que cero.");
         }
         const piecesTotal = perUnitPieces.reduce(function (total, count) { return total + count; }, 0);
         if (!Number.isSafeInteger(piecesTotal)) {
@@ -982,6 +1082,7 @@
           quantity: quantity,
           piecesPerUnit: perUnitPieces,
           minimum: minimum,
+          purchasePrice: purchasePrice,
           rollMeters: rollMeters
         };
         const saveProduct = async function () {
