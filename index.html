@@ -75,6 +75,18 @@
     .field-control:focus { border-color: #7caf8e; box-shadow: 0 0 0 3px rgba(39, 115, 76, .11); }
     .search-wrap .field-control { padding-left: 37px; }
     select.field-control { width: auto; min-width: 152px; color: #526057; }
+    .catalog-navigation { padding: 0 22px 18px; }
+    .catalog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .catalog-heading h3 { margin: 0; font-size: 13px; }
+    .catalog-heading p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+    .catalog-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 12px; color: var(--muted); font-size: 11px; }
+    .catalog-crumb { border: 0; background: transparent; padding: 2px 0; color: var(--green-dark); font-size: 11px; font-weight: 700; }
+    .catalog-crumb:hover { text-decoration: underline; }
+    .catalog-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+    .catalog-card { min-height: 74px; border: 1px solid var(--line); border-radius: 11px; background: white; padding: 13px 14px; color: var(--ink); text-align: left; }
+    .catalog-card:hover { border-color: #9cbea7; background: #fbfdfb; }
+    .catalog-card-title { display: block; font-size: 12px; font-weight: 750; }
+    .catalog-card-count { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; }
     .table-scroll { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; text-align: left; }
     thead { background: #f8faf8; }
@@ -233,6 +245,11 @@
           <option value="all">Todos los estados</option><option value="low">Stock bajo</option><option value="empty">Sin existencias</option><option value="ok">Stock suficiente</option>
         </select>
       </div>
+      <div class="catalog-navigation" id="catalogNavigation">
+        <div class="catalog-breadcrumb" id="catalogBreadcrumb" hidden></div>
+        <div class="catalog-heading"><div><h3 id="catalogTitle">Líneas de productos</h3><p id="catalogHint">Elige una línea para ver sus sublíneas.</p></div></div>
+        <div class="catalog-cards" id="catalogCards"></div>
+      </div>
       <div class="table-scroll" id="tableWrap">
         <table>
           <thead><tr><th>Producto</th><th>Presentación</th><th>Ubicación</th><th>Existencias</th><th>Estado</th><th style="text-align:right">Acciones</th></tr></thead>
@@ -276,6 +293,8 @@
       <input type="hidden" id="editingId">
       <div class="form-grid">
         <div class="form-field full"><label for="productName">Nombre del producto *</label><input class="field-control" id="productName" name="name" maxlength="80" required placeholder="Ej. Vinil o tela"></div>
+        <div class="form-field"><label for="productLine">Línea de productos *</label><input class="field-control" id="productLine" maxlength="50" required placeholder="Ej. Adhesivos"></div>
+        <div class="form-field"><label for="productSubline">Sublínea *</label><input class="field-control" id="productSubline" maxlength="50" required placeholder="Ej. Adhesivo de contacto"></div>
         <div class="form-field full"><label for="productPresentation">Presentación / color *</label><input class="field-control" id="productPresentation" name="presentation" maxlength="50" required placeholder="Ej. Ancho 1.52 m · Blanco brillante"></div>
         <div class="form-field"><label for="productUnit">Unidad de medida *</label><select class="field-control" id="productUnit" name="unit" required>
           <option value="rollos">Rollos (con metraje)</option><option value="metros">Metros</option><option value="piezas">Piezas</option>
