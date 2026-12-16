@@ -163,31 +163,6 @@
   </style>
 </head>
 <body>
-  <section class="auth-screen" id="authScreen">
-    <div class="auth-card">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4-9 4-9-4Z"/><path d="M3 7v10l9 4 9-4V7M12 11v10M7.5 5l9 4"/></svg>
-        </div>
-        <div><div class="brand-name">Bodega telas emanuel</div><div class="brand-caption">Inventario en servidor local</div></div>
-      </div>
-      <h1 id="authTitle">Inicia sesión</h1>
-      <p class="auth-copy" id="authDescription">Conéctate al inventario guardado en esta computadora.</p>
-      <form id="authForm">
-        <div class="form-field"><label for="authUsername">Usuario *</label><input class="field-control" id="authUsername" name="username" minlength="3" maxlength="32" required autocomplete="username" placeholder="Tu usuario"></div>
-        <div class="form-field"><label for="authPassword">Contraseña *</label><input class="field-control" id="authPassword" name="password" type="password" minlength="10" maxlength="128" required autocomplete="current-password" placeholder="Mínimo 10 caracteres"></div>
-        <div class="form-field" id="authConfirmField" hidden><label for="authPasswordConfirm">Confirma la contraseña *</label><input class="field-control" id="authPasswordConfirm" type="password" minlength="10" maxlength="128" autocomplete="new-password" placeholder="Escribe la contraseña otra vez"></div>
-        <div class="form-field"><label for="backupFile">Respaldo anterior (opcional)</label><input class="field-control" id="backupFile" type="file" accept="application/json,.json"></div>
-        <p class="field-hint">Si el servidor está vacío, puedes importar un respaldo JSON de los datos guardados en el navegador.</p>
-        <div class="form-error" id="authError" role="alert"></div>
-        <button class="button button-primary" id="authSubmit" type="submit">Iniciar sesión</button>
-      </form>
-      <button class="button button-secondary" id="exportBackupButton" type="button" hidden>Descargar respaldo local</button>
-      <p class="auth-status" id="authStatus" role="status" aria-live="polite"></p>
-      <p class="auth-backup-copy">La base de datos queda en esta computadora. Conserva respaldos periódicos del archivo de datos.</p>
-    </div>
-  </section>
-
   <main class="shell" id="appShell" hidden>
     <header class="topbar">
       <div class="brand">
@@ -198,7 +173,7 @@
       </div>
       <div class="header-actions">
         <div class="today" id="today"></div>
-        <button class="button button-secondary" id="logoutButton" type="button">Cerrar sesión</button>
+        <button class="button button-secondary" id="exportBackupButton" type="button">Descargar respaldo</button>
       </div>
     </header>
 
@@ -251,7 +226,7 @@
         <p class="empty-copy" id="emptyCopy">Agrega el primer producto para comenzar a controlar tus existencias.</p>
         <button class="button button-secondary" id="emptyAddButton" type="button">Agregar producto</button>
       </div>
-      <div class="panel-foot"><span id="resultsLabel">0 productos</span><span>Los cambios se guardan en el servidor local.</span></div>
+      <div class="panel-foot"><span id="resultsLabel">0 productos</span><span>Los cambios se guardan en este navegador.</span></div>
     </section>
     <section class="panel history-panel" aria-labelledby="movementHistoryTitle">
       <div class="panel-head">
@@ -339,7 +314,7 @@
         <div class="form-field full"><label for="securityKey">Clave de seguridad *</label><input class="field-control" id="securityKey" type="password" minlength="8" maxlength="128" required autocomplete="current-password" placeholder="Mínimo 8 caracteres"></div>
         <div class="form-field full" id="securityConfirmField" hidden><label for="securityConfirm">Confirma la clave *</label><input class="field-control" id="securityConfirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Escribe la clave nuevamente"></div>
       </div>
-      <p class="security-note">La clave se guarda como una derivación criptográfica en este navegador. Si la olvidas, tendrás que borrar los datos del sitio (incluido el inventario). Esta protección local no sustituye permisos de usuario en un servidor.</p>
+      <p class="security-note">La clave se guarda como una derivación criptográfica en este navegador. Si la olvidas, tendrás que borrar los datos del sitio (incluido el inventario). Esta protección es local y no protege los datos contra otras personas con acceso al navegador.</p>
       <div class="form-error" id="securityError" role="alert"></div>
       <div class="dialog-actions"><button class="button button-secondary" type="button" data-close="securityDialog">Cancelar</button><button class="button button-primary" type="submit" id="securitySubmit">Continuar</button></div>
     </form>
@@ -378,28 +353,9 @@
         return parsed;
       }
 
-      async function apiRequest(url, options) {
-        const requestOptions = Object.assign({ credentials: "same-origin" }, options || {});
-        requestOptions.headers = Object.assign({}, requestOptions.headers || {});
-        if (requestOptions.body && !requestOptions.headers["Content-Type"]) {
-          requestOptions.headers["Content-Type"] = "application/json";
-        }
-        const response = await fetch(url, requestOptions);
-        let result;
-        try {
-          result = await response.json();
-        } catch (error) {
-          throw new Error("El servidor devolvió una respuesta inválida.");
-        }
-        if (!response.ok) throw new Error(result.error || "La solicitud al servidor no se pudo completar.");
-        return result;
-      }
-
-      async function saveData() {
-        await apiRequest("/api/state", {
-          method: "PUT",
-          body: JSON.stringify({ products: products, movements: movements })
-        });
+      function saveData() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(movements));
       }
 
       function showToast(message) {
@@ -690,21 +646,6 @@
         element.classList.add("visible");
       }
 
-      function showAuthError(message) {
-        showFormError($("#authError"), message);
-      }
-
-      function setAuthMode(setupRequired) {
-        $("#authTitle").textContent = setupRequired ? "Configura tu acceso" : "Inicia sesión";
-        $("#authDescription").textContent = setupRequired
-          ? "Crea la cuenta inicial para proteger el inventario de esta computadora."
-          : "Conéctate al inventario guardado en esta computadora.";
-        $("#authConfirmField").hidden = !setupRequired;
-        $("#authPasswordConfirm").required = setupRequired;
-        $("#authPassword").autocomplete = setupRequired ? "new-password" : "current-password";
-        $("#authSubmit").textContent = setupRequired ? "Crear cuenta y entrar" : "Iniciar sesión";
-      }
-
       function validateLegacyProducts(items) {
         return Array.isArray(items) && items.every(function (product) {
           const validPiecesPerUnit = product && (product.piecesPerUnit === undefined ||
@@ -721,27 +662,13 @@
         });
       }
 
-      async function readBackupFile(file) {
-        let backup;
-        try {
-          backup = JSON.parse(await file.text());
-        } catch (error) {
-          throw new Error("No se pudo leer el respaldo JSON seleccionado.");
-        }
-        if (!backup || !Array.isArray(backup.products) || !Array.isArray(backup.movements) ||
-            !validateLegacyProducts(backup.products)) {
-          throw new Error("El archivo no contiene un respaldo válido de inventario.");
-        }
-        return { products: backup.products, movements: backup.movements };
-      }
-
       function downloadLocalBackup() {
         try {
           const backup = {
             version: 1,
             exportedAt: new Date().toISOString(),
-            products: readStoredArray(STORAGE_KEY),
-            movements: readStoredArray(HISTORY_KEY)
+            products: products,
+            movements: movements
           };
           const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
           const url = URL.createObjectURL(blob);
@@ -750,78 +677,9 @@
           link.download = "respaldo-inventario-" + new Date().toISOString().slice(0, 10) + ".json";
           link.click();
           window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-          $("#authStatus").textContent = "Respaldo descargado. Inicia el servidor y selecciona este archivo al crear tu cuenta.";
+          showToast("Respaldo descargado.");
         } catch (error) {
-          showAuthError("No se pudo crear el respaldo: " + error.message);
-        }
-      }
-
-      async function loadServerInventory() {
-        let state = await apiRequest("/api/state");
-        const backupFile = $("#backupFile").files[0];
-        let legacyInventory = null;
-        let shouldClearLocalData = false;
-        if (!state.hasData) {
-          if (backupFile) {
-            legacyInventory = await readBackupFile(backupFile);
-          } else {
-            const localProducts = readStoredArray(STORAGE_KEY);
-            const localMovements = readStoredArray(HISTORY_KEY);
-            if (localProducts.length || localMovements.length) {
-              if (!validateLegacyProducts(localProducts)) {
-                throw new Error("Los productos guardados en este navegador no cumplen el formato esperado.");
-              }
-              legacyInventory = { products: localProducts, movements: localMovements };
-              shouldClearLocalData = true;
-            }
-          }
-          if (legacyInventory) {
-            await apiRequest("/api/migrate", {
-              method: "POST",
-              body: JSON.stringify(legacyInventory)
-            });
-            state = await apiRequest("/api/state");
-            shouldClearLocalData = true;
-          }
-        } else if (backupFile) {
-          showToast("El servidor ya tiene inventario; el respaldo seleccionado no se importó.");
-        }
-        if (shouldClearLocalData) {
-          localStorage.removeItem(STORAGE_KEY);
-          localStorage.removeItem(HISTORY_KEY);
-        }
-        products = state.products;
-        movements = state.movements;
-        render();
-        $("#today").textContent = new Intl.DateTimeFormat("es", {
-          weekday: "long", day: "numeric", month: "long", year: "numeric"
-        }).format(new Date());
-        $("#authScreen").hidden = true;
-        $("#appShell").hidden = false;
-      }
-
-      async function initializeBackendSession() {
-        if (window.location.protocol === "file:") {
-          setAuthMode(false);
-          $("#authForm").hidden = true;
-          $("#exportBackupButton").hidden = false;
-          $("#authStatus").textContent = "Abre la aplicación desde http://127.0.0.1:3000 para conectarte al backend. Descarga primero un respaldo de los datos locales.";
-          return;
-        }
-        try {
-          const session = await apiRequest("/api/session");
-          if (!session.authenticated) {
-            setAuthMode(session.setupRequired);
-            $("#authScreen").hidden = false;
-            $("#appShell").hidden = true;
-            return;
-          }
-          await loadServerInventory();
-          $("#brandCaption").textContent = "Sesión: " + session.username;
-        } catch (error) {
-          $("#authScreen").hidden = false;
-          $("#appShell").hidden = true;
-          showAuthError("No se pudo conectar con el backend. Ejecuta npm install y npm start; después abre http://127.0.0.1:3000. " + error.message);
+          showToast("No se pudo crear el respaldo: " + error.message);
         }
       }
 
@@ -902,38 +760,6 @@
       $("#addProductButton").addEventListener("click", function () { openProductDialog(null); });
       $("#emptyAddButton").addEventListener("click", function () { openProductDialog(null); });
       $("#exportBackupButton").addEventListener("click", downloadLocalBackup);
-      $("#authForm").addEventListener("submit", async function (event) {
-        event.preventDefault();
-        const errorBox = $("#authError");
-        errorBox.classList.remove("visible");
-        const username = $("#authUsername").value.trim();
-        const password = $("#authPassword").value;
-        const setupRequired = !$("#authConfirmField").hidden;
-        if (setupRequired && password !== $("#authPasswordConfirm").value) {
-          return showAuthError("Las contraseñas no coinciden.");
-        }
-        $("#authSubmit").disabled = true;
-        try {
-          const result = await apiRequest(setupRequired ? "/api/setup" : "/api/login", {
-            method: "POST",
-            body: JSON.stringify({ username: username, password: password })
-          });
-          await loadServerInventory();
-          $("#brandCaption").textContent = "Sesión: " + result.username;
-        } catch (error) {
-          showAuthError(error.message);
-        } finally {
-          $("#authSubmit").disabled = false;
-        }
-      });
-      $("#logoutButton").addEventListener("click", async function () {
-        try {
-          await apiRequest("/api/logout", { method: "POST" });
-          window.location.reload();
-        } catch (error) {
-          showToast("No se pudo cerrar la sesión: " + error.message);
-        }
-      });
       $("#productUnit").addEventListener("change", updateProductUnitFields);
       $("#customUnit").addEventListener("input", updateProductUnitFields);
       $("#productQuantity").addEventListener("input", updateProductUnitFields);
@@ -952,7 +778,7 @@
           } catch (error) {
             products = previousProducts;
             movements = previousMovements;
-            showFormError($("#productError"), "No se pudo eliminar el producto en el servidor. " + error.message);
+            showFormError($("#productError"), "No se pudo guardar los cambios en este navegador. " + error.message);
             return;
           }
           $("#productDialog").close();
@@ -1030,7 +856,7 @@
             products = existing
               ? products.map(function (product) { return product.id === editingId ? existing : product; })
               : products.filter(function (product) { return product.id !== updated.id; });
-            showFormError(errorBox, "No se pudo guardar el producto en el servidor. " + error.message);
+            showFormError(errorBox, "No se pudo guardar el producto en este navegador. " + error.message);
             return;
           }
           $("#productDialog").close();
@@ -1218,7 +1044,7 @@
         } catch (error) {
           products = products.map(function (item) { return item.id === product.id ? product : item; });
           movements = movements.filter(function (item) { return item.id !== movement.id; });
-          return showFormError(errorBox, "No se pudo guardar el movimiento en el servidor. " + error.message);
+          return showFormError(errorBox, "No se pudo guardar el movimiento en este navegador. " + error.message);
         }
         $("#movementDialog").close();
         render();
@@ -1281,7 +1107,21 @@
         if (callback) await callback();
       });
 
-      initializeBackendSession();
+      try {
+        products = readStoredArray(STORAGE_KEY);
+        movements = readStoredArray(HISTORY_KEY);
+        if (!validateLegacyProducts(products)) {
+          throw new Error("Los productos guardados en este navegador no cumplen el formato esperado.");
+        }
+        render();
+        $("#today").textContent = new Intl.DateTimeFormat("es", {
+          weekday: "long", day: "numeric", month: "long", year: "numeric"
+        }).format(new Date());
+        $("#appShell").hidden = false;
+      } catch (error) {
+        $("#appShell").hidden = false;
+        showToast("No se pudieron cargar los datos locales: " + error.message);
+      }
     }());
   </script>
 </body>
