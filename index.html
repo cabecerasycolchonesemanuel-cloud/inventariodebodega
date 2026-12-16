@@ -38,15 +38,6 @@
     .brand-caption { margin-top: 2px; color: var(--muted); font-size: 12px; }
     .header-actions { display: flex; align-items: center; gap: 14px; }
     .today { color: var(--muted); font-size: 13px; }
-    .auth-screen { display: grid; min-height: 100vh; place-items: center; padding: 24px; }
-    .auth-card { width: min(440px, 100%); border: 1px solid var(--line); border-radius: 16px; background: white; padding: 26px; box-shadow: var(--shadow); }
-    .auth-card h1 { margin-top: 21px; font-size: 27px; }
-    .auth-copy { margin: 8px 0 20px; color: var(--muted); font-size: 13px; line-height: 1.55; }
-    .auth-card .form-field { margin-top: 13px; }
-    .auth-card .button { width: 100%; margin-top: 16px; }
-    .auth-card .form-error { margin-top: 14px; }
-    .auth-backup-copy { margin: 14px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
-    .auth-status { margin-top: 12px; color: var(--muted); font-size: 11px; line-height: 1.5; }
     .intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 25px; }
     .eyebrow { margin: 0 0 8px; color: var(--green); font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
     h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); letter-spacing: -.045em; line-height: 1.12; }
@@ -166,35 +157,6 @@
   </style>
 </head>
 <body>
-  <section class="auth-screen" id="authScreen">
-    <div class="auth-card">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4-9 4-9-4Z"/><path d="M3 7v10l9 4 9-4V7M12 11v10M7.5 5l9 4"/></svg>
-        </div>
-        <div><div class="brand-name">Bodega telas emanuel</div><div class="brand-caption">Inventario local</div></div>
-      </div>
-      <h1 id="authTitle">Inicia sesión</h1>
-      <p class="auth-copy" id="authDescription">Ingresa tus datos para abrir el sistema.</p>
-      <form id="authForm">
-        <div class="form-field">
-          <label for="authUsername">Usuario *</label>
-          <input class="field-control" id="authUsername" minlength="3" maxlength="32" required autocomplete="username" placeholder="Tu usuario">
-        </div>
-        <div class="form-field">
-          <label for="authPassword">Contraseña *</label>
-          <input class="field-control" id="authPassword" type="password" minlength="8" maxlength="128" required autocomplete="current-password" placeholder="Mínimo 8 caracteres">
-        </div>
-        <div class="form-field" id="authConfirmField" hidden>
-          <label for="authPasswordConfirm">Confirma la contraseña *</label>
-          <input class="field-control" id="authPasswordConfirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Escribe la contraseña nuevamente">
-        </div>
-        <div class="form-error" id="authError" role="alert"></div>
-        <button class="button button-primary" id="authSubmit" type="submit">Ingresar</button>
-      </form>
-    </div>
-  </section>
-
   <main class="shell" id="appShell" hidden>
     <header class="topbar">
       <div class="brand">
@@ -206,7 +168,6 @@
       <div class="header-actions">
         <div class="today" id="today"></div>
         <button class="button button-secondary" id="exportBackupButton" type="button">Descargar respaldo</button>
-        <button class="button button-secondary" id="logoutButton" type="button">Cerrar sesión</button>
       </div>
     </header>
 
@@ -386,8 +347,6 @@
       const HISTORY_KEY = "bodega-clara-movements-v1";
       const SECURITY_KEY = "bodega-clara-security-v1";
       const DELETE_SECURITY_KEY = "bodega-clara-delete-security-v1";
-      const LOGIN_ACCOUNT_KEY = "bodega-clara-login-account-v1";
-      const LOGIN_SESSION_KEY = "bodega-clara-login-session-v1";
       const SECURITY_ITERATIONS = 180000;
       const VALID_UNITS = new Set(["litros", "pzas", "rollos", "bolsas de 100 pzas", "cajas"]);
       const UNIT_ALIASES = { pza: "pzas", rollo: "rollos", caja: "cajas", L: "litros" };
@@ -417,106 +376,6 @@
       function saveData() {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
         localStorage.setItem(HISTORY_KEY, JSON.stringify(movements));
-      }
-
-      function readLoginAccount() {
-        const stored = localStorage.getItem(LOGIN_ACCOUNT_KEY);
-        if (!stored) return null;
-        const account = JSON.parse(stored);
-        if (!account || typeof account.username !== "string" ||
-            typeof account.salt !== "string" || !/^[0-9a-f]{32}$/i.test(account.salt) ||
-            typeof account.hash !== "string" || !/^[0-9a-f]{64}$/i.test(account.hash) ||
-            account.iterations !== SECURITY_ITERATIONS) {
-          throw new Error("La configuración de acceso no es válida.");
-        }
-        return account;
-      }
-
-      async function createLoginAccount(username, password) {
-        const saltBytes = crypto.getRandomValues(new Uint8Array(16));
-        const salt = bytesToHex(saltBytes);
-        const saltArray = new Uint8Array(salt.match(/.{2}/g).map(function (byte) {
-          return parseInt(byte, 16);
-        }));
-        const hash = bytesToHex(await deriveSecurityHash(password, saltArray));
-        localStorage.setItem(LOGIN_ACCOUNT_KEY, JSON.stringify({
-          username: username,
-          salt: salt,
-          hash: hash,
-          iterations: SECURITY_ITERATIONS
-        }));
-      }
-
-      async function verifyLoginAccount(username, password) {
-        const account = readLoginAccount();
-        if (!account || account.username !== username) return false;
-        const salt = new Uint8Array(account.salt.match(/.{2}/g).map(function (byte) {
-          return parseInt(byte, 16);
-        }));
-        const actual = bytesToHex(await deriveSecurityHash(password, salt));
-        let difference = actual.length ^ account.hash.length;
-        for (let index = 0; index < Math.max(actual.length, account.hash.length); index += 1) {
-          difference |= (actual.charCodeAt(index) || 0) ^ (account.hash.charCodeAt(index) || 0);
-        }
-        return difference === 0;
-      }
-
-      function showAuthError(message) {
-        $("#authError").textContent = message;
-        $("#authError").classList.add("visible");
-      }
-
-      function setAuthMode(setupRequired) {
-        $("#authError").classList.remove("visible");
-        $("#authForm").reset();
-        $("#authTitle").textContent = setupRequired ? "Configura tu acceso" : "Inicia sesión";
-        $("#authDescription").textContent = setupRequired
-          ? "Crea el usuario y contraseña que usarás para entrar."
-          : "Ingresa tus datos para abrir el sistema.";
-        $("#authConfirmField").hidden = !setupRequired;
-        $("#authPasswordConfirm").required = setupRequired;
-        $("#authPassword").autocomplete = setupRequired ? "new-password" : "current-password";
-        $("#authSubmit").textContent = setupRequired ? "Crear acceso y entrar" : "Ingresar";
-      }
-
-      function openApp() {
-        try {
-          products = readStoredArray(STORAGE_KEY);
-          movements = readStoredArray(HISTORY_KEY);
-          if (!validateLegacyProducts(products)) {
-            throw new Error("Los productos guardados en este navegador no cumplen el formato esperado.");
-          }
-          render();
-          $("#today").textContent = new Intl.DateTimeFormat("es", {
-            weekday: "long", day: "numeric", month: "long", year: "numeric"
-          }).format(new Date());
-          $("#authScreen").hidden = true;
-          $("#appShell").hidden = false;
-        } catch (error) {
-          $("#authScreen").hidden = true;
-          $("#appShell").hidden = false;
-          showToast("No se pudieron cargar los datos locales: " + error.message);
-        }
-      }
-
-      function initializeLogin() {
-        let account;
-        try {
-          account = readLoginAccount();
-        } catch (error) {
-          showAuthError(error.message);
-          $("#authScreen").hidden = false;
-          $("#appShell").hidden = true;
-          return;
-        }
-
-        if (sessionStorage.getItem(LOGIN_SESSION_KEY) === "authenticated") {
-          openApp();
-          return;
-        }
-        setAuthMode(account === null);
-        $("#authScreen").hidden = false;
-        $("#appShell").hidden = true;
       }
 
       function showToast(message) {
@@ -988,12 +847,6 @@
       document.querySelectorAll("[data-view]").forEach(function (button) {
         button.addEventListener("click", function () { switchView(button.dataset.view); });
       });
-      $("#logoutButton").addEventListener("click", function () {
-        sessionStorage.removeItem(LOGIN_SESSION_KEY);
-        setAuthMode(false);
-        $("#authScreen").hidden = false;
-        $("#appShell").hidden = true;
-      });
       $("#productUnit").addEventListener("change", updateProductUnitFields);
       $("#customUnit").addEventListener("input", updateProductUnitFields);
       $("#productQuantity").addEventListener("input", updateProductUnitFields);
@@ -1294,38 +1147,6 @@
           (isRoll ? " (" + rollMeters.map(formatMeters).join(", ") + " m)" : "") + ".");
       }
 
-      $("#authForm").addEventListener("submit", async function (event) {
-        event.preventDefault();
-        $("#authError").classList.remove("visible");
-        const username = $("#authUsername").value.trim().toLowerCase();
-        const password = $("#authPassword").value;
-        if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
-          return showAuthError("El usuario debe tener entre 3 y 32 caracteres: letras, números, punto, guion o guion bajo.");
-        }
-        if (password.length < 8 || password.length > 128) {
-          return showAuthError("La contraseña debe tener entre 8 y 128 caracteres.");
-        }
-
-        $("#authSubmit").disabled = true;
-        try {
-          let account = readLoginAccount();
-          if (!account) {
-            if (password !== $("#authPasswordConfirm").value) {
-              return showAuthError("Las contraseñas no coinciden.");
-            }
-            await createLoginAccount(username, password);
-          } else if (!await verifyLoginAccount(username, password)) {
-            return showAuthError("Usuario o contraseña incorrectos.");
-          }
-          sessionStorage.setItem(LOGIN_SESSION_KEY, "authenticated");
-          openApp();
-        } catch (error) {
-          showAuthError("No se pudo ingresar: " + error.message);
-        } finally {
-          $("#authSubmit").disabled = false;
-        }
-      });
-
       $("#securityForm").addEventListener("submit", async function (event) {
         event.preventDefault();
         const errorBox = $("#securityError");
@@ -1378,7 +1199,21 @@
         if (callback) await callback();
       });
 
-      initializeLogin();
+      try {
+        products = readStoredArray(STORAGE_KEY);
+        movements = readStoredArray(HISTORY_KEY);
+        if (!validateLegacyProducts(products)) {
+          throw new Error("Los productos guardados en este navegador no cumplen el formato esperado.");
+        }
+        render();
+        $("#today").textContent = new Intl.DateTimeFormat("es", {
+          weekday: "long", day: "numeric", month: "long", year: "numeric"
+        }).format(new Date());
+        $("#appShell").hidden = false;
+      } catch (error) {
+        $("#appShell").hidden = false;
+        showToast("No se pudieron cargar los datos locales: " + error.message);
+      }
     }());
   </script>
 </body>
