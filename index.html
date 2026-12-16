@@ -283,7 +283,6 @@
         </select></div>
         <div class="form-field" id="customUnitField" hidden><label for="customUnit">Especifica la unidad *</label><input class="field-control" id="customUnit" maxlength="24" placeholder="Ej. conos"></div>
         <div class="form-field"><label for="productQuantity" id="productQuantityLabel">Cantidad de rollos *</label><input class="field-control" id="productQuantity" name="quantity" type="number" min="0" max="1000000000" step="1" required value="0"><p class="field-hint" id="productQuantityHint">Indica cuántos rollos tienes.</p></div>
-        <div class="form-field"><label for="piecesPerUnit" id="piecesPerUnitLabel">Piezas por rollo *</label><input class="field-control" id="piecesPerUnit" type="text" inputmode="numeric" placeholder="Ej. 12, 8, 24"><p class="field-hint" id="piecesPerUnitHint">Escribe una cantidad por cada unidad, separada por comas.</p></div>
         <div class="form-field" id="rollMetersField"><label for="rollMeters">Metraje de cada rollo *</label><input class="field-control" id="rollMeters" type="text" inputmode="decimal" required placeholder="Ej. 50, 45.5, 38"><p class="field-hint">Escribe un número por rollo separado por comas.</p></div>
         <div class="form-field"><label for="productMinimum" id="productMinimumLabel">Stock mínimo (rollos) *</label><input class="field-control" id="productMinimum" name="minimum" type="number" min="0" max="1000000000" step="1" required value="2"><p class="field-hint" id="productMinimumHint">Se marcará como bajo al llegar a este número de rollos.</p></div>
         <div class="form-field"><label for="productPurchasePrice">Precio de compra por unidad *</label><input class="field-control" id="productPurchasePrice" name="purchasePrice" type="number" min="0" max="100000000000" step="0.01" required value="0"><p class="field-hint">Se usa para calcular la cantidad invertida.</p></div>
@@ -414,6 +413,15 @@
         return Array.from({ length: product.quantity }, function () { return 1; });
       }
 
+      function resizePiecesPerUnit(product, quantity) {
+        const storedPieces = product.piecesPerUnit;
+        if (Number.isSafeInteger(storedPieces) && storedPieces > 0) return storedPieces;
+        if (!Array.isArray(storedPieces)) return 1;
+        const pieces = storedPieces.slice(0, quantity);
+        while (pieces.length < quantity) pieces.push(1);
+        return pieces;
+      }
+
       function totalPieces(product) {
         return getPiecesPerUnit(product).reduce(function (total, count) { return total + count; }, 0);
       }
@@ -446,17 +454,14 @@
         const selectedUnit = $("#productUnit").value;
         const unit = selectedUnit === "otra" ? ($("#customUnit").value.trim() || "unidad") : selectedUnit;
         const isRoll = selectedUnit === "rollos";
-        const pieceUnit = selectedUnit === "otra" ? "unidad de " + unit : unitItemLabel(selectedUnit);
         $("#customUnitField").hidden = selectedUnit !== "otra";
         $("#customUnit").required = selectedUnit === "otra";
         $("#rollMetersField").hidden = !isRoll;
         $("#rollMeters").required = isRoll && Number($("#productQuantity").value) > 0;
-        $("#piecesPerUnit").required = Number($("#productQuantity").value) > 0;
         $("#productQuantityLabel").textContent = "Cantidad de " + unit + " *";
         $("#productQuantityHint").textContent = "Indica cuántos " + unit + " tienes.";
         $("#productMinimumLabel").textContent = "Stock mínimo (" + unit + ") *";
         $("#productMinimumHint").textContent = "Se marcará como bajo al llegar a este número de " + unit + ".";
-        $("#piecesPerUnitLabel").textContent = "Piezas por cada " + pieceUnit + " *";
       }
 
       function parseRollMeters(value) {
@@ -702,7 +707,6 @@
             $("#customUnit").value = unit;
           }
           $("#productQuantity").value = product.quantity;
-          $("#piecesPerUnit").value = getPiecesPerUnit(product).join(", ");
           $("#rollMeters").value = unit === "rollos" ? getRollMeters(product).join(", ") : "";
           $("#productMinimum").value = product.minimum;
           $("#productLocation").value = product.location;
@@ -882,7 +886,6 @@
         const unit = getSelectedProductUnit();
         const location = $("#productLocation").value.trim();
         const quantity = Number($("#productQuantity").value);
-        const perUnitPieces = parsePiecesPerUnit($("#piecesPerUnit").value);
         const minimum = Number($("#productMinimum").value);
         const purchasePrice = Number($("#productPurchasePrice").value);
         const rollMeters = unit === "rollos" ? parseRollMeters($("#rollMeters").value) : [];
@@ -890,19 +893,16 @@
 
         if (!name || !presentation || !location) return showFormError(errorBox, "Completa todos los campos obligatorios.");
         if (!unit) return showFormError(errorBox, "Selecciona o escribe una unidad de medida.");
-        if (perUnitPieces.length !== quantity) {
-          return showFormError(errorBox, "Escribe un número de piezas por cada unidad en existencia.");
-        }
-        if (perUnitPieces.some(function (count) { return !Number.isSafeInteger(count) || count <= 0; })) {
-          return showFormError(errorBox, "Cada unidad debe contener un número entero de piezas mayor que cero.");
-        }
         if (!Number.isSafeInteger(quantity) || quantity < 0 || !Number.isSafeInteger(minimum) || minimum < 0) {
           return showFormError(errorBox, "La cantidad y el stock mínimo deben ser números enteros iguales o mayores que cero.");
         }
+        const perUnitPieces = existing ? resizePiecesPerUnit(existing, quantity) : 1;
         if (!Number.isFinite(purchasePrice) || purchasePrice < 0) {
           return showFormError(errorBox, "El precio de compra debe ser un número igual o mayor que cero.");
         }
-        const piecesTotal = perUnitPieces.reduce(function (total, count) { return total + count; }, 0);
+        const piecesTotal = Number.isSafeInteger(perUnitPieces)
+          ? quantity * perUnitPieces
+          : perUnitPieces.reduce(function (total, count) { return total + count; }, 0);
         if (!Number.isSafeInteger(piecesTotal)) {
           return showFormError(errorBox, "El total de piezas excede el límite permitido.");
         }
