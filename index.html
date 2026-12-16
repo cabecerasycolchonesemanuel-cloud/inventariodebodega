@@ -113,6 +113,7 @@
     .dialog-copy { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
     .close-button { display: grid; width: 29px; height: 29px; place-items: center; border: 0; border-radius: 8px; background: #f3f5f3; color: #657168; font-size: 18px; }
     .dialog-form { padding: 0 23px 22px; }
+    #productDialog { width: min(560px, calc(100% - 32px)); }
     .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
     .form-field { min-width: 0; }
     .form-field.full { grid-column: 1 / -1; }
@@ -268,14 +269,14 @@
 
   <dialog id="productDialog" aria-labelledby="productDialogTitle">
     <div class="dialog-head">
-      <div><h2 class="dialog-title" id="productDialogTitle">Alta de producto</h2><p class="dialog-copy">Completa los datos para registrar un producto.</p></div>
+      <div><h2 class="dialog-title" id="productDialogTitle">Agregar producto</h2><p class="dialog-copy">Captura los datos del producto y sus existencias.</p></div>
       <button class="close-button" type="button" data-close="productDialog" aria-label="Cerrar">×</button>
     </div>
     <form class="dialog-form" id="productForm">
       <input type="hidden" id="editingId">
       <div class="form-grid">
-        <div class="form-field"><label for="productPresentation">Descripción / color *</label><input class="field-control" id="productPresentation" name="presentation" maxlength="50" required placeholder="Ej. Vinil 1.52 m · Blanco brillante"></div>
-        <div class="form-field"><label for="productName">Nombre del producto *</label><input class="field-control" id="productName" name="name" maxlength="80" required placeholder="Ej. Guantes de seguridad"></div>
+        <div class="form-field full"><label for="productName">Nombre del producto *</label><input class="field-control" id="productName" name="name" maxlength="80" required placeholder="Ej. Vinil o tela"></div>
+        <div class="form-field full"><label for="productPresentation">Presentación / color *</label><input class="field-control" id="productPresentation" name="presentation" maxlength="50" required placeholder="Ej. Ancho 1.52 m · Blanco brillante"></div>
         <div class="form-field"><label for="productUnit">Unidad de medida *</label><select class="field-control" id="productUnit" name="unit" required>
           <option value="rollos">Rollos (con metraje)</option><option value="metros">Metros</option><option value="piezas">Piezas</option>
           <option value="cajas">Cajas</option><option value="bolsas">Bolsas</option><option value="madejas">Madejas</option>
@@ -283,9 +284,9 @@
         </select></div>
         <div class="form-field" id="customUnitField" hidden><label for="customUnit">Especifica la unidad *</label><input class="field-control" id="customUnit" maxlength="24" placeholder="Ej. conos"></div>
         <div class="form-field"><label for="productQuantity" id="productQuantityLabel">Cantidad de rollos *</label><input class="field-control" id="productQuantity" name="quantity" type="number" min="0" max="1000000000" step="1" required value="0"><p class="field-hint" id="productQuantityHint">Indica cuántos rollos tienes.</p></div>
-        <div class="form-field" id="rollMetersField"><label for="rollMeters">Metraje de cada rollo *</label><input class="field-control" id="rollMeters" type="text" inputmode="decimal" required placeholder="Ej. 50, 45.5, 38"><p class="field-hint">Escribe un número por rollo separado por comas.</p></div>
-        <div class="form-field"><label for="productMinimum" id="productMinimumLabel">Stock mínimo (rollos) *</label><input class="field-control" id="productMinimum" name="minimum" type="number" min="0" max="1000000000" step="1" required value="2"><p class="field-hint" id="productMinimumHint">Se marcará como bajo al llegar a este número de rollos.</p></div>
+        <div class="form-field full" id="rollMetersField"><label for="rollMeters">Metraje de cada rollo *</label><input class="field-control" id="rollMeters" type="text" inputmode="decimal" required placeholder="Ej. 50, 45.5, 38"><p class="field-hint">Escribe un metraje por cada rollo, separado por comas.</p></div>
         <div class="form-field"><label for="productPurchasePrice">Precio de compra por unidad *</label><input class="field-control" id="productPurchasePrice" name="purchasePrice" type="number" min="0" max="100000000000" step="0.01" required value="0"><p class="field-hint">Se usa para calcular la cantidad invertida.</p></div>
+        <div class="form-field"><label for="productMinimum" id="productMinimumLabel">Stock mínimo (rollos) *</label><input class="field-control" id="productMinimum" name="minimum" type="number" min="0" max="1000000000" step="1" required value="2"><p class="field-hint" id="productMinimumHint">Se marcará como bajo al llegar a este número de rollos.</p></div>
         <div class="form-field full"><label for="productLocation">Ubicación *</label><input class="field-control" id="productLocation" name="location" maxlength="40" required placeholder="Ej. Pasillo A · Estante 2"></div>
       </div>
       <p class="security-note" id="productSecurityNote">Al guardar este producto se solicitará la clave de seguridad para confirmar el movimiento.</p>
@@ -454,10 +455,12 @@
         const selectedUnit = $("#productUnit").value;
         const unit = selectedUnit === "otra" ? ($("#customUnit").value.trim() || "unidad") : selectedUnit;
         const isRoll = selectedUnit === "rollos";
+        const quantity = Number($("#productQuantity").value);
+        const hasRolls = isRoll && Number.isSafeInteger(quantity) && quantity > 0;
         $("#customUnitField").hidden = selectedUnit !== "otra";
         $("#customUnit").required = selectedUnit === "otra";
-        $("#rollMetersField").hidden = !isRoll;
-        $("#rollMeters").required = isRoll && Number($("#productQuantity").value) > 0;
+        $("#rollMetersField").hidden = !hasRolls;
+        $("#rollMeters").required = hasRolls;
         $("#productQuantityLabel").textContent = "Cantidad de " + unit + " *";
         $("#productQuantityHint").textContent = "Indica cuántos " + unit + " tienes.";
         $("#productMinimumLabel").textContent = "Stock mínimo (" + unit + ") *";
@@ -691,7 +694,9 @@
         $("#productError").classList.remove("visible");
         $("#editingId").value = product ? product.id : "";
         $("#productDialogTitle").textContent = product ? "Editar producto" : "Agregar producto";
-        $("#productDialog .dialog-copy").textContent = product ? "Actualiza la información del producto." : "Completa los datos para registrar un producto.";
+        $("#productDialog .dialog-copy").textContent = product
+          ? "Actualiza los datos, existencias y precio de compra."
+          : "Registra el producto, sus existencias y su precio de compra.";
         $("#saveProductButton").textContent = product ? "Guardar cambios" : "Guardar producto";
         $("#deleteProductButton").hidden = !product;
         $("#customUnit").value = "";
